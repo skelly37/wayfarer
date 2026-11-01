@@ -1,0 +1,278 @@
+### AUTH SCOPES (readonly for now, TODO consider read-write -- either do it via google or locally as wayfarer e.g. steps goal)
+###   "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
+###   "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+###   "https://www.googleapis.com/auth/googlehealth.location.readonly",
+###   "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
+### 
+###  "https://www.googleapis.com/auth/user.birthday.read"
+###  "https://www.googleapis.com/auth/userinfo.profile"
+### https://developers.google.com/oauthplayground
+
+# https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly, https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly, https://www.googleapis.com/auth/googlehealth.sleep.readonly, https://www.googleapis.com/auth/googlehealth.location.readonly, https://www.googleapis.com/auth/user.birthday.read, https://www.googleapis.com/auth/userinfo.profile 
+
+@token = {{$dotenv TOKEN}}
+
+@url = https://health.googleapis.com/v4/users/me
+
+
+# All datetimes have utc offset, for example:
+# "interval": {
+#   "startTime": "2026-10-27T21:38:00Z",
+#   "startUtcOffset": "3600s",
+#   "endTime": "2026-10-28T06:04:00Z",
+#   "endUtcOffset": "3600s"
+# }
+
+
+##############
+# ACTIVITIES #
+##############
+
+### List in a time period
+# @name getActivities
+
+# There is also something called exerciseEvents. Should be used to handle pauses and calculate actual lengths.
+# "exerciseEvents": [
+#   {
+#     "eventTime": "2026-02-14T10:47:55Z",
+#     "eventUtcOffset": "3600s",
+#     "exerciseEventType": "START"
+#   },
+#   {
+#     "eventTime": "2026-02-14T11:03:42Z",
+#     "eventUtcOffset": "3600s",
+#     "exerciseEventType": "PAUSE"
+#   },
+#   {
+#     "eventTime": "2026-02-14T11:05:04Z",
+#     "eventUtcOffset": "3600s",
+#     "exerciseEventType": "RESUME"
+#   },
+#   {
+#     "eventTime": "2026-02-14T11:27:23Z",
+#     "eventUtcOffset": "3600s",
+#     "exerciseEventType": "STOP"
+#   }
+# ]
+
+@recordingMethod_str = {{getActivities.response.body.dataPoints[0].dataSource.recordingMethod}}
+@timestamp_json = {{getActivities.response.body.dataPoints[0].exercise.interval}}
+@events_json = {{getActivities.response.body.dataPoints[0].exercise.exerciseEvents}}
+@dname_string = {{getActivities.response.body.dataPoints[0].exercise.displayName}}
+
+
+GET {{url}}/dataTypes/exercise/dataPoints?filter=exercise.interval.civil_start_time < "2026-02-15T00:00:00" AND exercise.interval.civil_start_time >= "2026-02-12T00:00:00"
+Authorization: Bearer {{token}}
+
+
+### Treadmill
+# @name getTreadmill
+@treadmillDist_int = {{getTreadmill.response.body.exercise.metricsSummary.distanceMillimeters}}
+@treadmillSteps_str = {{getTreadmill.response.body.exercise.metricsSummary.steps}}
+
+GET {{url}}/dataTypes/exercise/dataPoints/6667419473379314790
+Authorization: Bearer {{token}}
+
+
+### Strength Training
+# @name getTraining
+GET {{url}}/dataTypes/exercise/dataPoints/1220753934115276390
+Authorization: Bearer {{token}}
+
+### Hike
+# @name getHike
+@hikeDist_int = {{getHike.response.body.exercise.metricsSummary.distanceMillimeters}}
+@hikeSteps_str = {{getHike.response.body.exercise.metricsSummary.steps}}
+
+GET {{url}}/dataTypes/exercise/dataPoints/6667419473379314790
+Authorization: Bearer {{token}}
+
+
+### Walk
+# @name getWalk
+@walkDist_int = {{getWalk.response.body.exercise.metricsSummary.distanceMillimeters}}
+@walkSteps_str = {{getWalk.response.body.exercise.metricsSummary.steps}}
+
+GET {{url}}/dataTypes/exercise/dataPoints/6871441441349312104
+Authorization: Bearer {{token}}
+
+### Run (?)
+
+### Swim
+# @name getSwim
+@swimDist_int = {{getSwim.response.body.exercise.metricsSummary.distanceMillimeters}}
+@swimLengths_int = {{getSwim.response.body.exercise.metricsSummary.totalSwimLengths}}
+
+GET {{url}}/dataTypes/exercise/dataPoints/339876052071880872
+Authorization: Bearer {{token}}
+
+
+### Export TCX | Prerequisite: exercise.exerciseMetadata not empty && exercise.exerciseMetadata.hasGps==true
+# @name getTCX
+
+# Activities/Activity/Lap/Track/Trackpoint/ Time, Position, AltitudeMeters
+
+GET {{url}}/dataTypes/exercise/dataPoints/6667419473379314790:exportExerciseTcx?alt=media
+Authorization: Bearer {{token}}
+
+
+###############
+# DAILY STATS #
+###############
+
+### Distance
+# @name getDistance
+@steps5min_str = {{getDistance.response.body.rollupDataPoints[0].distance.millimetersSum}}
+POST {{url}}/dataTypes/distance/dataPoints:rollUp
+Authorization: Bearer {{token}}
+
+{
+  "range": {
+   "startTime": "2026-10-29T00:00:00Z",
+   "endTime": "2026-10-30T00:00:00Z",
+  },
+  "windowSize": "300s"
+}
+
+
+### Steps
+# @name getSteps
+@steps5min_str = {{getSteps.response.body.rollupDataPoints[0].steps.countSum}}
+POST {{url}}/dataTypes/steps/dataPoints:rollUp
+Authorization: Bearer {{token}}
+
+{
+  "range": {
+   "startTime": "2026-10-29T00:00:00Z",
+   "endTime": "2026-10-30T00:00:00Z",
+  },
+  "windowSize": "300s"
+}
+
+### Steps
+# @name getStepsDaily
+@stepsDaily_str = {{getStepsDaily.response.body.rollupDataPoints[0].steps.countSum}}
+POST {{url}}/dataTypes/steps/dataPoints:dailyRollUp
+Authorization: Bearer {{token}}
+
+{
+  "range": {
+   "start": {
+    "date": {
+      "year": 2026,
+      "month": 10,
+      "day": 20
+    }
+   },
+   "end": {
+    "date": {
+      "year": 2026,
+      "month": 10,
+      "day": 30
+    }
+   }
+  },
+  "windowSizeDays": 1
+}
+
+
+### Heart Rate (with zones etc.)
+# @name getHeart
+@heartRate_double = {{getHeart.response.body.rollupDataPoints[0].heartRate.beatsPerMinuteAvg}}
+@heartRateMax_int = {{getHeart.response.body.rollupDataPoints[0].heartRate.beatsPerMinuteMax}}
+@heartRateMin_int = {{getHeart.response.body.rollupDataPoints[0].heartRate.beatsPerMinuteMin}}
+@hrTimestamp_str = {{getHeart.response.body.rollupDataPoints[0].startTime}}
+
+# 300s window for daily panel, 60s for exercise
+# also get max from the max and min from the min and avg of avg
+
+POST https://health.googleapis.com/v4/users/me/dataTypes/heart-rate/dataPoints:rollUp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "range": {
+    "startTime": "2026-10-29T00:00:00Z",
+    "endTime": "2026-10-30T00:00:00Z"
+  },
+  "windowSize": "300s"
+}
+
+###
+# @name getHrZones
+# get for each day if possible
+
+@zone_json = {{getHrZones.response.body.dataPoints[0].dailyHeartRateZones.heartRateZones[0]}}
+GET https://health.googleapis.com/v4/users/me/dataTypes/daily-heart-rate-zones/dataPoints?filter=daily_heart_rate_zones.date >= "2026-10-29"
+Authorization: Bearer {{token}}
+
+### Resting Heart Rate
+# @name getRhr
+@rhr_double = {{getRhr.response.body.dataPoints[0].dailyRestingHeartRate.beatsPerMinute}}
+
+GET {{url}}/dataTypes/daily-resting-heart-rate/dataPoints
+Authorization: Bearer {{token}}
+
+### Cardio load / weekly cardio
+# TODO
+
+#########
+# SLEEP #
+#########
+
+### Sleep
+# @name getSleep
+@entry_json = {{getSleep.response.body.dataPoints[0].sleep}}
+@isMain_bool = {{getSleep.response.body.dataPoints[0].sleep.metadata.mainSleep}}
+
+# Stages: AWAKE / LIGHT / DEEP / REM
+@stageType_str = {{getSleep.response.body.dataPoints[0].sleep.stages[0].type}}
+
+
+GET {{url}}/dataTypes/sleep/dataPoints
+Authorization: Bearer {{token}}
+
+### Daily Oxygen Saturation
+# @name getSaturation
+@saturation_double = {{getSaturation.response.body.dataPoints[0].dailyOxygenSaturation.averagePercentage}}
+
+GET {{url}}/dataTypes/daily-oxygen-saturation/dataPoints
+Authorization: Bearer {{token}}
+
+### Daily Heart Rate Variability 
+# @name getHrv
+@hrv_double = {{getHrv.response.body.dataPoints[0].dailyHeartRateVariability.averageHeartRateVariabilityMilliseconds}}
+@sleepHR_str =  {{getHrv.response.body.dataPoints[0].dailyHeartRateVariability.nonRemHeartRateBeatsPerMinute}}
+
+GET {{url}}/dataTypes/daily-heart-rate-variability/dataPoints
+Authorization: Bearer {{token}}
+
+### Daily Respiratory Rate
+# @name getResp
+@resp_double = {{getResp.response.body.dataPoints[0].dailyRespiratoryRate.breathsPerMinute}}
+GET {{url}}/dataTypes/daily-respiratory-rate/dataPoints
+Authorization: Bearer {{token}}
+
+### Daily readiness
+# TODO
+
+############
+# PERSONAL #
+############
+
+### Weight
+# @name getWeight
+@weight_int = {{getWeight.response.body.dataPoints[0].weight.weightGrams}}
+
+GET {{url}}/dataTypes/weight/dataPoints
+Authorization: Bearer {{token}}
+
+### Profile
+# @name getProfile
+@name_str = {{getProfile.response.body.names[0].displayName}}
+# assuming metadata.primary = true and/or default=true
+@photourl_str = {{getProfile.response.body.photos[0].url}}
+# year/month/day
+@birthday_json = {{getProfile.response.body.birthdays}}
+GET https://people.googleapis.com/v1/people/me
+Authorization: Bearer {{token}}
