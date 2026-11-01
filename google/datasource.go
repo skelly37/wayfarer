@@ -38,28 +38,34 @@ func (c *GoogleHealthClient) do(method string, endpoint string, body io.Reader) 
 	return c.HTTPClient.Do(req)
 }
 
-func (c *GoogleHealthClient) Get[T any](endpoint string) (T, error) {
+func (c *GoogleHealthClient) Get[T any](endpoint string) T {
 	resp, err := c.do(http.MethodGet, endpoint, nil)
 	var result T
 	if err != nil {
-		return result, err
+		panic("GET failed: " + err.Error())
 	}
 	defer resp.Body.Close()
 
 	responseBody, _ := io.ReadAll(resp.Body)
 	err = json.Unmarshal(responseBody, &result)
-	return result, err
+	if err != nil {
+		panic("GET failed: " + err.Error())
+	}
+	return result
 }
 
-func (c *GoogleHealthClient) Post[T any](client *GoogleHealthClient, endpoint string, payload interface{}) (T, error) {
+func (c *GoogleHealthClient) Post[T any](client *GoogleHealthClient, endpoint string, payload interface{}) T {
 	resp, err := client.do(http.MethodPost, endpoint, nil)
 	var result T
 	if err != nil {
-		return result, err
+		panic("POST failed: " + err.Error())
 	}
 	defer resp.Body.Close()
 
 	responseBody, _ := io.ReadAll(resp.Body)
 	err = json.Unmarshal(responseBody, &result)
-	return result, err
+	if err != nil {
+		panic("POST failed: " + err.Error())
+	}
+	return result
 }

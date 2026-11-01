@@ -15,20 +15,16 @@ func main() {
 	client := google.NewGoogleHealthClient(google.API, token)
 	profileClient := google.NewGoogleHealthClient(google.ProfileURL, token)
 
-	profile, err := profileClient.Get[payloads.ProfileResponse]("")
-	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
-	}
+	profile := profileClient.Get[payloads.ProfileResponse]("")
 
 	fmt.Printf("Username: %+v\n", profile.Names[0].DisplayName)
 	fmt.Printf("Birthday: %+v\n", profile.Birthdays[0].Date)
 
-	sleepData, err := client.Get[payloads.SleepResponse](google.List("sleep"))
-	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
-	}
+	weight := client.Get[payloads.WeightResponse](google.List("weight"))
+
+	fmt.Printf("Weight: %+v kg (%+v)\n", float64(weight.Points[0].Weight.Grams)/1000.0, weight.Points[0].Weight.Time.Physical)
+
+	sleepData := client.Get[payloads.SleepResponse](google.List("sleep"))
 
 	fmt.Printf("Last Sleep: %+v\n", sleepData.Points[0].Body.Interval)
 }

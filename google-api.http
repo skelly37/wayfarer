@@ -61,16 +61,20 @@
 @dname_string = {{getActivities.response.body.dataPoints[0].exercise.displayName}}
 
 
-GET {{url}}/dataTypes/exercise/dataPoints?filter=exercise.interval.civil_start_time < "2026-02-15T00:00:00" AND exercise.interval.civil_start_time >= "2026-02-12T00:00:00"
+GET {{url}}/dataTypes/exercise/dataPoints?filter=exercise.interval.civil_start_time < "2026-05-30T00:00:00" AND exercise.interval.civil_start_time >= "2026-05-01T00:00:00"
 Authorization: Bearer {{token}}
 
+
+###
+GET {{url}}/dataTypes/exercise/dataPoints
+Authorization: Bearer {{token}}
 
 ### Treadmill
 # @name getTreadmill
 @treadmillDist_int = {{getTreadmill.response.body.exercise.metricsSummary.distanceMillimeters}}
 @treadmillSteps_str = {{getTreadmill.response.body.exercise.metricsSummary.steps}}
 
-GET {{url}}/dataTypes/exercise/dataPoints/6667419473379314790
+GET {{url}}/dataTypes/exercise/dataPoints/4121616820483640122
 Authorization: Bearer {{token}}
 
 
@@ -97,6 +101,9 @@ GET {{url}}/dataTypes/exercise/dataPoints/6871441441349312104
 Authorization: Bearer {{token}}
 
 ### Run (?)
+GET {{url}}/dataTypes/exercise/dataPoints/7259708410261626924
+Authorization: Bearer {{token}}
+
 
 ### Swim
 # @name getSwim
