@@ -1,4 +1,4 @@
-package payloads
+package responses
 
 type WeightBody struct {
 	Grams int `json:"weightGrams"`

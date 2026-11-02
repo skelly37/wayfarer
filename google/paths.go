@@ -25,10 +25,16 @@ func DailyRollUp(dataType string) string {
 	return List(dataType) + ":dailyRollup"
 }
 
-func GetTcx(exerciseId string) string {
+func Tcx(exerciseId string) string {
 	res, err := url.JoinPath(List("exercise"), exerciseId)
 	if err != nil {
 		panic(err)
 	}
-	return res + ":exportExerciseTcx?alt=media"
+	return res + ":exportExerciseTcx"
+}
+
+func TcxParams() url.Values {
+	return url.Values{
+		"alt": {"media"},
+	}
 }

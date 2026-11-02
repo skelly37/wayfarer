@@ -1,4 +1,4 @@
-package payloads
+package responses
 
 type ExerciseBody struct {
 	Interval Interval `json:"interval"`
@@ -43,4 +43,26 @@ type ExerciseResponse struct {
 			} `json:"device"`
 		} `json:"dataSource"`
 	} `json:"dataPoints"`
+}
+
+type ExerciseTcx struct {
+	Activities struct {
+		Activity []struct {
+			Laps []struct {
+				Tracks []struct {
+					Trackpoints []struct {
+						Time     string `xml:"Time"`
+						Position struct {
+							Latitude  float64 `xml:"LatitudeDegrees"`
+							Longitude float64 `xml:"LongitudeDegrees"`
+						} `xml:"Position"`
+						Altitude  float64 `xml:"AltitudeMeters"`
+						HeartRate struct {
+							Bpm int `xml:"Value"`
+						} `xml:"HeartRateBpm"`
+					} `xml:"Trackpoint"`
+				} `xml:"Track"`
+			} `xml:"Lap"`
+		} `xml:"Activity"`
+	} `xml:"Activities"`
 }

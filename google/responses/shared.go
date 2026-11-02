@@ -1,4 +1,4 @@
-package payloads
+package responses
 
 type Interval struct {
 	StartTime      string `json:"startTime"`

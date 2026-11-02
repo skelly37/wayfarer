@@ -1,4 +1,4 @@
-package payloads
+package responses
 
 type ProfileResponse struct {
 	Id    string `json:"resourceName"`

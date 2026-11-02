@@ -1,10 +1,14 @@
 package google
 
+// TODO: better handling of errors, some logging, more info before panic
+
 import (
 	"encoding/json"
+	"encoding/xml"
 	"io"
 	"net/http"
 	"net/url"
+	responses "wayfarer/google/responses"
 )
 
 type GoogleHealthClient struct {
@@ -21,7 +25,7 @@ func NewGoogleHealthClient(baseURL string, token string) *GoogleHealthClient {
 	}
 }
 
-func (c *GoogleHealthClient) do(method string, endpoint string, body io.Reader) (*http.Response, error) {
+func (c *GoogleHealthClient) do(method string, endpoint string, body io.Reader, params url.Values) (*http.Response, error) {
 	fullURL, err := url.JoinPath(c.BaseURL, endpoint)
 	if err != nil {
 		return nil, err
@@ -33,13 +37,18 @@ func (c *GoogleHealthClient) do(method string, endpoint string, body io.Reader) 
 	}
 
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Content-Type", "application/json")
+
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	req.URL.RawQuery = params.Encode()
 
 	return c.HTTPClient.Do(req)
 }
 
 func (c *GoogleHealthClient) Get[T any](endpoint string) T {
-	resp, err := c.do(http.MethodGet, endpoint, nil)
+	resp, err := c.do(http.MethodGet, endpoint, nil, nil)
 	var result T
 	if err != nil {
 		panic("GET failed: " + err.Error())
@@ -54,8 +63,8 @@ func (c *GoogleHealthClient) Get[T any](endpoint string) T {
 	return result
 }
 
-func (c *GoogleHealthClient) Post[T any](client *GoogleHealthClient, endpoint string, payload interface{}) T {
-	resp, err := client.do(http.MethodPost, endpoint, nil)
+func (c *GoogleHealthClient) Post[T any](endpoint string, payload interface{}) T {
+	resp, err := c.do(http.MethodPost, endpoint, nil, nil)
 	var result T
 	if err != nil {
 		panic("POST failed: " + err.Error())
@@ -66,6 +75,23 @@ func (c *GoogleHealthClient) Post[T any](client *GoogleHealthClient, endpoint st
 	err = json.Unmarshal(responseBody, &result)
 	if err != nil {
 		panic("POST failed: " + err.Error())
+	}
+	return result
+}
+
+func (c *GoogleHealthClient) GetTcx(exerciseId string) responses.ExerciseTcx {
+	resp, err := c.do(http.MethodGet, Tcx(exerciseId), nil, TcxParams())
+	var result responses.ExerciseTcx
+	if err != nil {
+		panic("GET TCX failed: " + err.Error())
+	}
+	defer resp.Body.Close()
+
+	responseBody, _ := io.ReadAll(resp.Body)
+
+	err = xml.Unmarshal(responseBody, &result)
+	if err != nil {
+		panic("GET TCX failed: " + err.Error())
 	}
 	return result
 }

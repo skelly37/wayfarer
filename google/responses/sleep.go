@@ -1,4 +1,4 @@
-package payloads
+package responses
 
 type SleepStage struct {
 	Interval
