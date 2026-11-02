@@ -28,14 +28,16 @@ type ExerciseBody struct {
 	} `json:"splits"`
 }
 
+type ExerciseMetadata struct {
+	Gps        *bool   `json:"hasGps"`
+	PoolLength *string `json:"poolLengthMillimeters"`
+}
+
 type ExerciseResponse struct {
 	Points []struct {
-		Body     ExerciseBody `json:"exercise"`
-		Metadata struct {
-			Gps        *bool   `json:"hasGps"`
-			PoolLength *string `json:"poolLengthMillimeters"`
-		} `json:"exerciseMetadata"`
-		Source struct {
+		Body     ExerciseBody     `json:"exercise"`
+		Metadata ExerciseMetadata `json:"exerciseMetadata"`
+		Source   struct {
 			RecordingMethod string `json:"recordingMethod"`
 			Device          struct {
 				Factor      string `json:"formFactor"`

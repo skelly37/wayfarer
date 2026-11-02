@@ -47,8 +47,8 @@ func (c *GoogleHealthClient) do(method string, endpoint string, body io.Reader, 
 	return c.HTTPClient.Do(req)
 }
 
-func (c *GoogleHealthClient) Get[T any](endpoint string) T {
-	resp, err := c.do(http.MethodGet, endpoint, nil, nil)
+func (c *GoogleHealthClient) Get[T any](endpoint string, params url.Values) T {
+	resp, err := c.do(http.MethodGet, endpoint, nil, params)
 	var result T
 	if err != nil {
 		panic("GET failed: " + err.Error())
@@ -63,8 +63,8 @@ func (c *GoogleHealthClient) Get[T any](endpoint string) T {
 	return result
 }
 
-func (c *GoogleHealthClient) Post[T any](endpoint string, payload interface{}) T {
-	resp, err := c.do(http.MethodPost, endpoint, nil, nil)
+func (c *GoogleHealthClient) Post[T any](endpoint string, payload io.Reader, params url.Values) T {
+	resp, err := c.do(http.MethodPost, endpoint, payload, params)
 	var result T
 	if err != nil {
 		panic("POST failed: " + err.Error())
