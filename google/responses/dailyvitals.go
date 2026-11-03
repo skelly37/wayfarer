@@ -4,7 +4,7 @@ type DailyBRResponse struct {
 	Points []struct {
 		Body struct {
 			Date             `json:"date"`
-			BreathsPerMinute int `json:"breathsPerMinute"`
+			BreathsPerMinute float64 `json:"breathsPerMinute"`
 		} `json:"dailyRespiratoryRate"`
 	} `json:"dataPoints"`
 }
@@ -14,7 +14,7 @@ type DailyHRVResponse struct {
 		Body struct {
 			Date                 `json:"date"`
 			HeartRateVariability float64 `json:"averageHeartRateVariabilityMilliseconds"`
-		} `json:"dailyRespiratoryRate"`
+		} `json:"dailyHeartRateVariability"`
 	} `json:"dataPoints"`
 }
 
@@ -25,7 +25,7 @@ type DailySaturationResponse struct {
 			AverageSaturation float64 `json:"averagePercentage"`
 			LowestSaturation  float64 `json:"lowerBoundPercentage"`
 			HighestSaturation float64 `json:"upperBoundPercentage"`
-		} `json:"dailyRespiratoryRate"`
+		} `json:"dailyOxygenSaturation"`
 	} `json:"dataPoints"`
 }
 
@@ -34,6 +34,6 @@ type DailyRHRResponse struct {
 		Body struct {
 			Date           `json:"date"`
 			BeatsPerMinute string `json:"beatsPerMinute"`
-		} `json:"beatsPerMinute"`
+		} `json:"dailyRestingHeartRate"`
 	} `json:"dataPoints"`
 }

@@ -1,7 +1,10 @@
 package google
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	responses "wayfarer/google/responses"
 )
@@ -19,7 +22,7 @@ func List(dataType string) string {
 }
 
 func RollUp(dataType string) string {
-	return List(dataType) + ":rollup"
+	return List(dataType) + ":rollUp"
 }
 
 func DailyRollUp(dataType string) string {
@@ -48,18 +51,25 @@ func Filter(filter string) url.Values {
 }
 
 // Body
-func RollUpBody(startTime string, endTime string, windowSeconds int) map[string]interface{} {
-	return map[string]interface{}{
+func RollUpBody(startTime string, endTime string, windowSeconds int) io.Reader {
+	payload := map[string]interface{}{
 		"range": map[string]interface{}{
 			"startTime": startTime,
 			"endTime":   endTime,
 		},
 		"windowSize": fmt.Sprintf("%ds", windowSeconds),
 	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+
+	return bytes.NewReader(data)
 }
 
-func DailyRollUpBody(start responses.Date, end responses.Date) map[string]interface{} {
-	return map[string]interface{}{
+func DailyRollUpBody(start responses.Date, end responses.Date) io.Reader {
+	payload := map[string]interface{}{
 		"range": map[string]interface{}{
 			"start": map[string]interface{}{
 				"date": start,
@@ -70,4 +80,11 @@ func DailyRollUpBody(start responses.Date, end responses.Date) map[string]interf
 		},
 		"windowSizeDays": 1,
 	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+
+	return bytes.NewReader(data)
 }

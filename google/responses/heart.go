@@ -1,10 +1,12 @@
 package responses
 
-type HeartRateZones struct {
+type HeartRateZone struct {
 	Min  string `json:"minBeatsPerMinute"`
 	Max  string `json:"maxBeatsPerMinute"`
 	Type string `json:"heartRateZoneType"`
 }
+
+type HeartRateZones []HeartRateZone
 
 type HeartRateZonesResponse struct {
 	Points []struct {
@@ -20,9 +22,9 @@ type HeartRateResponse struct {
 		StartTime string `json:"startTime"`
 		EndTime   string `json:"endTime"`
 		HeartRate struct {
-			AverageBeatsPerMinute string `json:"beatsPerMinuteAvg"`
-			MinBeatsPerMinute     string `json:"beatsPerMinuteMax"`
-			MaxBeatsPerMinute     string `json:"beatsPerMinuteMin"`
+			AverageBeatsPerMinute float64 `json:"beatsPerMinuteAvg"`
+			MinBeatsPerMinute     float64 `json:"beatsPerMinuteMin"`
+			MaxBeatsPerMinute     float64 `json:"beatsPerMinuteMax"`
 		} `json:"heartRate"`
 	} `json:"rollupDataPoints"`
 }

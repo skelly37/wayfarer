@@ -217,7 +217,7 @@ Authorization: Bearer {{token}}
 # @name getRhr
 @rhr_double = {{getRhr.response.body.dataPoints[0].dailyRestingHeartRate.beatsPerMinute}}
 
-GET {{url}}/dataTypes/daily-resting-heart-rate/dataPoints
+GET {{url}}/dataTypes/daily-resting-heart-rate/dataPoints?filter=daily_resting_heart_rate.date>="2026-11-03"
 Authorization: Bearer {{token}}
 
 ### Cardio load / weekly cardio
@@ -236,7 +236,7 @@ Authorization: Bearer {{token}}
 @stageType_str = {{getSleep.response.body.dataPoints[0].sleep.stages[0].type}}
 
 
-GET {{url}}/dataTypes/sleep/dataPoints?filter=sleep.interval.end_time >= "2026-11-02T00:00:00Z"
+GET {{url}}/dataTypes/sleep/dataPoints?filter=sleep.interval.end_time >= "2026-11-03T00:00:00Z"
 Authorization: Bearer {{token}}
 
 ### Daily Oxygen Saturation

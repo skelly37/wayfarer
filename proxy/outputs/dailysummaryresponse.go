@@ -1,4 +1,4 @@
-package outputs
+package proxy
 
 import google "wayfarer/google/responses"
 
@@ -8,43 +8,41 @@ type Sleep struct {
 	Stages          []google.SleepStage `json:"stages"`
 }
 
+type HeartRateReading struct {
+	Start   string  `json:"start"`
+	End     string  `json:"end"`
+	Average float64 `json:"average"`
+	Min     float64 `json:"min"`
+	Max     float64 `json:"max"`
+}
 type HeartRate struct {
-	Readings []struct {
-		Start   string  `json:"start"`
-		End     string  `json:"end"`
-		Average float64 `json:"average"`
-		Min     float64 `json:"min"`
-		Max     float64 `json:"max"`
-	} `json:"readings"`
+	Readings              []HeartRateReading `json:"readings"`
 	google.HeartRateZones `json:"zones"`
 }
 
 type DailyVitals struct {
-	google.Date          `json:"date"`
-	BreathsPerMinute     int     `json:"breathsPerMinute"`
+	BreathsPerMinute     int64   `json:"breathsPerMinute"`
 	HeartRateVariability float64 `json:"heartRateVariability"`
 	AverageSaturation    float64 `json:"avgSaturation"`
 	MinSaturation        float64 `json:"minSaturation"`
 	MaxSaturation        float64 `json:"maxSaturation"`
-	RestingHeartRate     int     `json:"restingHeartRate"`
+	RestingHeartRate     int64   `json:"restingHeartRate"`
 }
 
 type DailyStats struct {
 	TimePoints []struct {
 		StartTime     string `json:"startTime"`
 		EndTime       string `json:"endTime"`
-		StepsSoFar    int    `json:"stepsSoFar"`
-		DistanceSoFar int    `json:"distanceSoFar"`
+		StepsSoFar    int64  `json:"stepsSoFar"`
+		DistanceSoFar int64  `json:"distanceSoFar"`
 	} `json:"timePoints"`
 }
 
 type DailySummary struct {
+	google.Date `json:"date"`
 	Sleep       `json:"sleep"`
 	HeartRate   `json:"heartRate"`
 	DailyVitals `json:"dailyVitals"`
 	DailyStats  `json:"dailyStats"`
-	Exercises   []struct {
-		google.ExerciseMetadata `json:"metadata"`
-		google.ExerciseBody     `json:"exercise"`
-	} `json:"exercises"`
+	Exercises   []google.ExerciseBody `json:"exercises"`
 }

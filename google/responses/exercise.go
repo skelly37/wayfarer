@@ -6,25 +6,26 @@ type ExerciseBody struct {
 	Name     string   `json:"displayName"`
 	Events   []struct {
 		Time   string `json:"eventTime"`
-		Offset string `json:"utcOffset"`
+		Offset string `json:"eventUtcOffset"`
 		Type   string `json:"exerciseEventType"`
 	} `json:"exerciseEvents"`
 	Metrics struct {
 		// walk, hike, treadmill, run
-		Distance *int    `json:"distanceMillimeters"`
+		Distance *int64  `json:"distanceMillimeters"`
 		Steps    *string `json:"steps"`
 		// hike, run
-		Elevation *int `json:"elevationGainMillimeters"`
+		Elevation *int64 `json:"elevationGainMillimeters"`
 		// swim
-		SwimLengths *int `json:"totalSwimLengths"`
+		SwimLengths *int64 `json:"totalSwimLengths"`
 	} `json:"metricsSummary"`
+	Metadata ExerciseMetadata `json:"exerciseMetadata"`
 	// run
-	Splits *[]struct {
-		*Interval
-		Type    *string `json:"splitType"`
-		Metrics *struct {
-			Distance *int `json:"distanceMillimeters"`
-		}
+	Splits []struct {
+		Interval
+		Type    string `json:"splitType"`
+		Metrics struct {
+			Distance *int64 `json:"distanceMillimeters"`
+		} `json:"metricsSummary"`
 	} `json:"splits"`
 }
 
@@ -35,9 +36,8 @@ type ExerciseMetadata struct {
 
 type ExerciseResponse struct {
 	Points []struct {
-		Body     ExerciseBody     `json:"exercise"`
-		Metadata ExerciseMetadata `json:"exerciseMetadata"`
-		Source   struct {
+		Body   ExerciseBody `json:"exercise"`
+		Source struct {
 			RecordingMethod string `json:"recordingMethod"`
 			Device          struct {
 				Factor      string `json:"formFactor"`
@@ -60,7 +60,7 @@ type ExerciseTcx struct {
 						} `xml:"Position"`
 						Altitude  float64 `xml:"AltitudeMeters"`
 						HeartRate struct {
-							Bpm int `xml:"Value"`
+							Bpm int64 `xml:"Value"`
 						} `xml:"HeartRateBpm"`
 					} `xml:"Trackpoint"`
 				} `xml:"Track"`

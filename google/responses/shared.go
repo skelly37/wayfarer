@@ -8,7 +8,7 @@ type Interval struct {
 }
 
 type Date struct {
-	Year  int `json:"year"`
-	Month int `json:"month"`
-	Day   int `json:"day"`
+	Year  int64 `json:"year"`
+	Month int64 `json:"month"`
+	Day   int64 `json:"day"`
 }

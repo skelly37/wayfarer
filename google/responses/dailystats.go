@@ -5,7 +5,7 @@ type StepsRollupResponse struct {
 		StartTime string `json:"startTime"`
 		EndTime   string `json:"endTime"`
 		Steps     struct {
-			Count int `json:"countSum"`
+			Count string `json:"countSum"`
 		} `json:"steps"`
 	} `json:"rollupDataPoints"`
 }
@@ -19,7 +19,7 @@ type StepsDailyRollupResponse struct {
 			Date `json:"date"`
 		} `json:"civilEndTime"`
 		Steps struct {
-			Count int `json:"countSum"`
+			Count string `json:"countSum"`
 		} `json:"steps"`
 	} `json:"rollupDataPoints"`
 }
@@ -29,7 +29,7 @@ type DistanceRollupResponse struct {
 		StartTime string `json:"startTime"`
 		EndTime   string `json:"endTime"`
 		Distance  struct {
-			Millimeters int `json:"millimetersSum"`
+			Millimeters string `json:"millimetersSum"`
 		} `json:"distance"`
 	} `json:"rollupDataPoints"`
 }
@@ -43,7 +43,7 @@ type DistanceDailyRollupResponse struct {
 			Date `json:"date"`
 		} `json:"civilEndTime"`
 		Distance struct {
-			Millimeters int `json:"millimetersSum"`
+			Millimeters string `json:"millimetersSum"`
 		} `json:"distance"`
 	} `json:"rollupDataPoints"`
 }

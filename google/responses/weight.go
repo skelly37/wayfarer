@@ -1,7 +1,7 @@
 package responses
 
 type WeightBody struct {
-	Grams int `json:"weightGrams"`
+	Grams int64 `json:"weightGrams"`
 	Time  struct {
 		Physical string `json:"physicalTime"`
 		Offset   string `json:"utcOffset"`
