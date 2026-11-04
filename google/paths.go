@@ -26,7 +26,7 @@ func RollUp(dataType string) string {
 }
 
 func DailyRollUp(dataType string) string {
-	return List(dataType) + ":dailyRollup"
+	return List(dataType) + ":dailyRollUp"
 }
 
 func Tcx(exerciseId string) string {

@@ -18,6 +18,8 @@ type HeartRateReading struct {
 type HeartRate struct {
 	Readings              []HeartRateReading `json:"readings"`
 	google.HeartRateZones `json:"zones"`
+	Min                   float64 `json:"min"`
+	Max                   float64 `json:"max"`
 }
 
 type DailyVitals struct {
@@ -29,13 +31,15 @@ type DailyVitals struct {
 	RestingHeartRate     int64   `json:"restingHeartRate"`
 }
 
+type DailyStatsTimePoint struct {
+	StartTime     string `json:"startTime"`
+	EndTime       string `json:"endTime"`
+	StepsSoFar    int64  `json:"stepsSoFar"`
+	DistanceSoFar int64  `json:"distanceSoFar"`
+}
+
 type DailyStats struct {
-	TimePoints []struct {
-		StartTime     string `json:"startTime"`
-		EndTime       string `json:"endTime"`
-		StepsSoFar    int64  `json:"stepsSoFar"`
-		DistanceSoFar int64  `json:"distanceSoFar"`
-	} `json:"timePoints"`
+	TimePoints []DailyStatsTimePoint `json:"timePoints"`
 }
 
 type DailySummary struct {

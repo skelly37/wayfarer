@@ -1,9 +1,13 @@
 package proxy
 
+// TODO safety, better error handling
+
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 	"wayfarer/google"
@@ -11,6 +15,10 @@ import (
 	"wayfarer/proxy"
 	outputs "wayfarer/proxy/outputs"
 )
+
+func fiveMinuteRollup(date time.Time) io.Reader {
+	return google.RollUpBody(date.Format(time.RFC3339), date.AddDate(0, 0, 1).Format(time.RFC3339), 300)
+}
 
 func getLastSleep(date time.Time, s *proxy.Server) outputs.Sleep {
 	filter := fmt.Sprintf("sleep.interval.end_time >= \"%s\"", date.Format(time.RFC3339))
@@ -37,12 +45,29 @@ func getHeartRate(date time.Time, s *proxy.Server) outputs.HeartRate {
 		hrZones = points[0].Body.HeartRateZones
 	}
 
-	rollupBody := google.RollUpBody(date.Format(time.RFC3339), date.AddDate(0, 0, 1).Format(time.RFC3339), 300)
-	heartRate := s.Health.Post[responses.HeartRateResponse](google.RollUp("heart-rate"), rollupBody, nil)
+	heartRate := s.Health.Post[responses.HeartRateResponse](google.RollUp("heart-rate"), fiveMinuteRollup(date), nil).Points
 
-	result := outputs.HeartRate{HeartRateZones: hrZones}
+	result := outputs.HeartRate{
+		HeartRateZones: hrZones,
+		Readings:       make([]outputs.HeartRateReading, 0, len(heartRate)),
+	}
 
-	for _, p := range heartRate.Points {
+	if len(heartRate) == 0 {
+		return result
+	}
+
+	var min float64 = heartRate[0].HeartRate.MinBeatsPerMinute
+	var max float64 = heartRate[0].HeartRate.MaxBeatsPerMinute
+
+	for _, p := range slices.Backward(heartRate) {
+		if p.HeartRate.MinBeatsPerMinute < min {
+			min = p.HeartRate.MinBeatsPerMinute
+		}
+
+		if p.HeartRate.MaxBeatsPerMinute > max {
+			max = p.HeartRate.MaxBeatsPerMinute
+		}
+
 		result.Readings = append(result.Readings, outputs.HeartRateReading{
 			Start:   p.StartTime,
 			End:     p.EndTime,
@@ -51,6 +76,9 @@ func getHeartRate(date time.Time, s *proxy.Server) outputs.HeartRate {
 			Max:     p.HeartRate.MaxBeatsPerMinute,
 		})
 	}
+
+	result.Min = min
+	result.Max = max
 
 	return result
 }
@@ -89,7 +117,32 @@ func getDailyVitals(date time.Time, s *proxy.Server) outputs.DailyVitals {
 }
 
 func getDailyStats(date time.Time, s *proxy.Server) outputs.DailyStats {
-	return outputs.DailyStats{}
+	steps := s.Health.Post[responses.StepsRollupResponse](google.RollUp("steps"), fiveMinuteRollup(date), nil).Points
+	distance := s.Health.Post[responses.DistanceRollupResponse](google.RollUp("distance"), fiveMinuteRollup(date), nil).Points
+
+	output := outputs.DailyStats{
+		TimePoints: make([]outputs.DailyStatsTimePoint, 0, len(steps)),
+	}
+
+	var stepsSum int64 = 0
+	var distSum int64 = 0
+
+	for i, stepsPoint := range slices.Backward(steps) {
+		readingSteps, _ := strconv.ParseInt(stepsPoint.Steps.Count, 10, 64)
+		readingDist, _ := strconv.ParseInt(distance[i].Distance.Millimeters, 10, 64)
+
+		stepsSum += readingSteps
+		distSum += readingDist
+
+		output.TimePoints = append(output.TimePoints, outputs.DailyStatsTimePoint{
+			StartTime:     stepsPoint.StartTime,
+			EndTime:       stepsPoint.EndTime,
+			StepsSoFar:    stepsSum,
+			DistanceSoFar: distSum,
+		})
+	}
+
+	return output
 }
 
 func getExercises(date time.Time, s *proxy.Server) []responses.ExerciseBody {
@@ -97,8 +150,8 @@ func getExercises(date time.Time, s *proxy.Server) []responses.ExerciseBody {
 		date.Format(time.DateOnly), date.AddDate(0, 0, 1).Format(time.DateOnly))
 
 	resp := s.Health.Get[responses.ExerciseResponse](google.List("exercise"), google.Filter(filter))
-	var result []responses.ExerciseBody
-	for _, p := range resp.Points {
+	result := make([]responses.ExerciseBody, 0, len(resp.Points))
+	for _, p := range slices.Backward(resp.Points) {
 		result = append(result, p.Body)
 	}
 	return result
