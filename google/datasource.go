@@ -1,6 +1,8 @@
 package google
 
 // TODO: better handling of errors, some logging, more info before panic
+// TODO: handle rate limiting (exp. backoff)
+// TODO: cache requests responses in a db
 
 import (
 	"bytes"
