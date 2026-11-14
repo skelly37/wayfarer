@@ -85,6 +85,8 @@ CREATE TABLE training_exercises (
     seq_order INT NOT NULL,
     reps INT NOT NULL CHECK (reps >= 0),
     weight NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (weight >= 0),
+    suggested_reps INT NOT NULL CHECK (suggested_reps >= 0),
+    suggested_weight NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (suggested_weight >= 0),
     notes TEXT,
 
     UNIQUE (training_id, seq_order)
