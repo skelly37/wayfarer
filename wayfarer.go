@@ -36,5 +36,5 @@ func main() {
 	mux.HandleFunc("GET /api/v1/dailySummary/{date}", handlers.HandleDailySummary(&proxyServer))
 	mux.HandleFunc("GET /api/v1/tcx/{exerciseId}", GetTcx)
 
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	log.Fatal(http.ListenAndServe(":11110", mux))
 }

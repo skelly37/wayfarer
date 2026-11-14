@@ -1,0 +1,39 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_HOST:-0.0.0.0}:${BACKEND_PORT:-11110}:11110"
+    environment:
+      TOKEN: ${TOKEN:-your_token_here}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 10101
+      POSTGRES_DB: ${POSTGRES_DB:-wayfarer}
+      POSTGRES_USER: ${POSTGRES_USER:-wayfarer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wayfarer}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-10101}:10101"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wayfarer}
+      POSTGRES_USER: ${POSTGRES_USER:-wayfarer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wayfarer}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wayfarer} -d ${POSTGRES_DB:-wayfarer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
