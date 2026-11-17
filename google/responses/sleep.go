@@ -13,8 +13,6 @@ type SleepBody struct {
 	Stages []SleepStage `json:"stages"`
 }
 
-type SleepResponse struct {
-	Points []struct {
-		Body SleepBody `json:"sleep"`
-	} `json:"dataPoints"`
+type SleepPoint struct {
+	Body SleepBody `json:"sleep"`
 }

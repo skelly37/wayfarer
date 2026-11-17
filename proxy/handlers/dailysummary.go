@@ -23,7 +23,7 @@ func fiveMinuteRollup(date time.Time) io.Reader {
 func getLastSleep(date time.Time, s *proxy.Server) outputs.Sleep {
 	filter := fmt.Sprintf("sleep.interval.end_time >= \"%s\"", date.Format(time.RFC3339))
 
-	points := s.Health.Get[responses.SleepResponse](google.List("sleep"), google.Filter(filter)).Points
+	points := s.Health.Get[responses.ListResponse[responses.SleepPoint]](google.List("sleep"), google.Filter(filter)).Points
 	if len(points) == 0 {
 		return outputs.Sleep{}
 	}
@@ -39,13 +39,13 @@ func getLastSleep(date time.Time, s *proxy.Server) outputs.Sleep {
 
 func getHeartRate(date time.Time, s *proxy.Server) outputs.HeartRate {
 	zonesFilter := fmt.Sprintf("daily_heart_rate_zones.date >= \"%s\"", date.Format(time.DateOnly))
-	points := s.Health.Get[responses.HeartRateZonesResponse](google.List("daily-heart-rate-zones"), google.Filter(zonesFilter)).Points
+	points := s.Health.Get[responses.ListResponse[responses.HeartRateZonesPoint]](google.List("daily-heart-rate-zones"), google.Filter(zonesFilter)).Points
 	var hrZones responses.HeartRateZones
 	if len(points) > 0 {
 		hrZones = points[0].Body.HeartRateZones
 	}
 
-	heartRate := s.Health.Post[responses.HeartRateResponse](google.RollUp("heart-rate"), fiveMinuteRollup(date), nil).Points
+	heartRate := s.Health.Post[responses.RollupResponse[responses.HeartRatePoint]](google.RollUp("heart-rate"), fiveMinuteRollup(date), nil).Points
 
 	result := outputs.HeartRate{
 		HeartRateZones: hrZones,
@@ -88,10 +88,10 @@ func getDailyVitals(date time.Time, s *proxy.Server) outputs.DailyVitals {
 		return fmt.Sprintf("%s.date >= \"%s\"", name, date.Format(time.DateOnly))
 	}
 
-	bpm := s.Health.Get[responses.DailyBRResponse](google.List("daily-respiratory-rate"), google.Filter(filter("daily_respiratory_rate")))
-	hrv := s.Health.Get[responses.DailyHRVResponse](google.List("daily-heart-rate-variability"), google.Filter(filter("daily_heart_rate_variability")))
-	saturation := s.Health.Get[responses.DailySaturationResponse](google.List("daily-oxygen-saturation"), google.Filter(filter("daily_oxygen_saturation")))
-	rhr := s.Health.Get[responses.DailyRHRResponse](google.List("daily-resting-heart-rate"), google.Filter(filter("daily_resting_heart_rate")))
+	bpm := s.Health.Get[responses.ListResponse[responses.DailyBRPoint]](google.List("daily-respiratory-rate"), google.Filter(filter("daily_respiratory_rate")))
+	hrv := s.Health.Get[responses.ListResponse[responses.DailyHRVPoint]](google.List("daily-heart-rate-variability"), google.Filter(filter("daily_heart_rate_variability")))
+	saturation := s.Health.Get[responses.ListResponse[responses.DailySaturationPoint]](google.List("daily-oxygen-saturation"), google.Filter(filter("daily_oxygen_saturation")))
+	rhr := s.Health.Get[responses.ListResponse[responses.DailyRHRPoint]](google.List("daily-resting-heart-rate"), google.Filter(filter("daily_resting_heart_rate")))
 
 	var restingInt int64
 	if len(rhr.Points) > 0 {
@@ -117,8 +117,8 @@ func getDailyVitals(date time.Time, s *proxy.Server) outputs.DailyVitals {
 }
 
 func getDailyStats(date time.Time, s *proxy.Server) outputs.DailyStats {
-	steps := s.Health.Post[responses.StepsRollupResponse](google.RollUp("steps"), fiveMinuteRollup(date), nil).Points
-	distance := s.Health.Post[responses.DistanceRollupResponse](google.RollUp("distance"), fiveMinuteRollup(date), nil).Points
+	steps := s.Health.Post[responses.RollupResponse[responses.StepsRollupPoint]](google.RollUp("steps"), fiveMinuteRollup(date), nil).Points
+	distance := s.Health.Post[responses.RollupResponse[responses.DistanceRollupPoint]](google.RollUp("distance"), fiveMinuteRollup(date), nil).Points
 
 	output := outputs.DailyStats{
 		TimePoints: make([]outputs.DailyStatsTimePoint, 0, len(steps)),
@@ -149,7 +149,7 @@ func getExercises(date time.Time, s *proxy.Server) []responses.ExerciseBody {
 	filter := fmt.Sprintf("exercise.interval.civil_start_time >= \"%sT00:00:00\" AND exercise.interval.civil_start_time < \"%sT00:00:00\"",
 		date.Format(time.DateOnly), date.AddDate(0, 0, 1).Format(time.DateOnly))
 
-	resp := s.Health.Get[responses.ExerciseResponse](google.List("exercise"), google.Filter(filter))
+	resp := s.Health.Get[responses.ListResponse[responses.ExercisePoint]](google.List("exercise"), google.Filter(filter))
 	result := make([]responses.ExerciseBody, 0, len(resp.Points))
 	for _, p := range slices.Backward(resp.Points) {
 		result = append(result, p.Body)

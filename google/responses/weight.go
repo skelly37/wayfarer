@@ -8,8 +8,6 @@ type WeightBody struct {
 	} `json:"sampleTime"`
 }
 
-type WeightResponse struct {
-	Points []struct {
-		Weight WeightBody `json:"weight"`
-	} `json:"dataPoints"`
+type WeightPoint struct {
+	Weight WeightBody `json:"weight"`
 }

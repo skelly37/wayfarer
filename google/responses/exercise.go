@@ -34,17 +34,15 @@ type ExerciseMetadata struct {
 	PoolLength *string `json:"poolLengthMillimeters"`
 }
 
-type ExerciseResponse struct {
-	Points []struct {
-		Body   ExerciseBody `json:"exercise"`
-		Source struct {
-			RecordingMethod string `json:"recordingMethod"`
-			Device          struct {
-				Factor      string `json:"formFactor"`
-				DisplayName string `json:"displayName"`
-			} `json:"device"`
-		} `json:"dataSource"`
-	} `json:"dataPoints"`
+type ExercisePoint struct {
+	Body   ExerciseBody `json:"exercise"`
+	Source struct {
+		RecordingMethod string `json:"recordingMethod"`
+		Device          struct {
+			Factor      string `json:"formFactor"`
+			DisplayName string `json:"displayName"`
+		} `json:"device"`
+	} `json:"dataSource"`
 }
 
 type ExerciseTcx struct {
