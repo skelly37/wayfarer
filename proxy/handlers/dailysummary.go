@@ -21,7 +21,7 @@ func fiveMinuteRollup(date time.Time) io.Reader {
 }
 
 func getLastSleep(date time.Time, s *proxy.Server) outputs.Sleep {
-	filter := fmt.Sprintf("sleep.interval.end_time >= \"%s\"", date.Format(time.RFC3339))
+	filter := fmt.Sprintf("sleep.interval.end_time >= \"%s\" AND sleep.interval.end_time < \"%s\"", date.Format(time.RFC3339), date.AddDate(0, 0, 1).Format(time.RFC3339))
 
 	points := s.Health.Get[responses.ListResponse[responses.SleepPoint]](google.List("sleep"), google.Filter(filter)).Points
 	if len(points) == 0 {
