@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 	"wayfarer/db"
-	"wayfarer/google"
 	"wayfarer/proxy"
 	handlers "wayfarer/proxy/handlers"
 	outputs "wayfarer/proxy/outputs"
@@ -18,10 +17,7 @@ import (
 
 var token = os.Getenv("TOKEN")
 
-var proxyServer = proxy.Server{
-	Health:  google.NewGoogleClient(google.API, token),
-	Profile: google.NewGoogleClient(google.ProfileURL, token),
-}
+var proxyServer proxy.Server
 
 func writeJsonResponse(w http.ResponseWriter, payload any, code int) {
 	w.Header().Set("Content-Type", "application/json")
@@ -78,7 +74,7 @@ func main() {
 		log.Fatalf("failed to connect to postgres: %v", err)
 	}
 	defer dbClient.Close()
-	proxyServer.DB = dbClient
+	proxyServer = proxy.NewServer(token, dbClient)
 
 	mux := http.NewServeMux()
 
