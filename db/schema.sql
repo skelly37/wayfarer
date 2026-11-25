@@ -68,46 +68,6 @@ BEFORE UPDATE ON google_cache
 FOR EACH ROW
 EXECUTE FUNCTION prevent_google_cache_is_refreshable_change();
 
-CREATE TABLE proxy_response_cache (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    -- Friendly name, e.g. Sleep-2026-10-28
-    cache_key TEXT NOT NULL,
-    -- For future use – to mark breaking proxy changes. raw_content is still usable, but proxy_response_cache is not
-    version INT NOT NULL,
-    content TEXT NOT NULL,
-
-    UNIQUE (user_id, cache_key)
-);
-
--- Links each cached proxy response to all google_cache entries it was built from
--- Deleting any underlying google_cache row cascades here and invalidates the proxy response
-CREATE TABLE proxy_response_cache_deps (
-    proxy_cache_id BIGINT NOT NULL REFERENCES proxy_response_cache(id) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL,
-    google_url TEXT NOT NULL,
-
-    PRIMARY KEY (proxy_cache_id, user_id, google_url),
-    FOREIGN KEY (user_id, google_url) REFERENCES google_cache(user_id, url) ON DELETE CASCADE
-);
-
-CREATE INDEX idx_proxy_response_cache_deps_google ON proxy_response_cache_deps (user_id, google_url);
-
-CREATE OR REPLACE FUNCTION invalidate_proxy_response_cache()
-RETURNS TRIGGER AS $$
-BEGIN
-    DELETE FROM proxy_response_cache
-    WHERE id IN (SELECT DISTINCT proxy_cache_id FROM deleted_deps);
-    RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_invalidate_proxy_response_cache
-AFTER DELETE ON proxy_response_cache_deps
-REFERENCING OLD TABLE AS deleted_deps
-FOR EACH STATEMENT
-EXECUTE FUNCTION invalidate_proxy_response_cache();
-
 CREATE TABLE training_types (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
