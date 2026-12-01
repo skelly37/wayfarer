@@ -1,0 +1,26 @@
+{
+  "summaries": {
+    "presets": { "7d": "7d", "30d": "30d", "week": "Week", "month": "Month", "custom": "Custom" },
+    "prev_aria": "Previous period",
+    "next_aria": "Next period",
+    "date_range": {
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "max_range_hint": "Range must be 2–365 days.",
+      "vs_previous_period": "vs previous {period}"
+    },
+    "load_error": "Some data could not be loaded."
+  },
+  "grid": {
+    "edit": {
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "remove": "Remove tile",
+      "drag": "Drag to reorder",
+      "add_title": "Add a tile",
+      "layout_saving": "Saving…",
+      "save_failed": "Could not save the layout."
+    }
+  }
+}

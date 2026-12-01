@@ -1,0 +1,61 @@
+package responses
+
+import (
+	google "wayfarer/google/responses"
+)
+
+type GoogleExercise struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	google.ExerciseBody
+}
+
+type ProfileResponse struct {
+	Name     string  `json:"name"`
+	PhotoURL *string `json:"photoUrl"`
+}
+
+type WeightPoint struct {
+	Time string  `json:"time"`
+	Kg   float64 `json:"kg"`
+}
+
+type WeightResponse struct {
+	Points []WeightPoint `json:"points"`
+}
+
+type ActivityItem struct {
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"` // gps | training | activity
+	Name        string   `json:"name"`
+	StartTime   string   `json:"startTime"`
+	DurationSec *float64 `json:"durationSec"`
+	TrainingID  *int64   `json:"trainingId"`
+	GoogleID    *string  `json:"googleId"`
+}
+
+type ActivitiesResponse struct {
+	Items []ActivityItem `json:"items"`
+}
+
+type ActivityDetail struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	StartTime string          `json:"startTime"`
+	EndTime   *string         `json:"endTime"`
+	Source    string          `json:"source"`
+	Google    *GoogleExercise `json:"google"`
+	Training  *Training       `json:"training"`
+}
+
+type TrackPoint struct {
+	Time      string  `json:"time"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Altitude  float64 `json:"altitude"`
+	HR        int64   `json:"hr"`
+}
+
+type ActivityTrackResponse struct {
+	Points []TrackPoint `json:"points"`
+}

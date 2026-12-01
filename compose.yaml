@@ -1,15 +1,24 @@
 services:
-  backend:
+  app:
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${BACKEND_HOST:-0.0.0.0}:${BACKEND_PORT:-11110}:11110"
+      - "${APP_PORT:-80}:80"
     environment:
-      TOKEN: ${TOKEN:-your_token_here}
+      # Google OAuth
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      # Must match the URI registered in Google Cloud Console → Credentials
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost/api/v1/auth/callback}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      # AES-256-GCM key encrypting tokens at rest: openssl rand -base64 32
+      TOKEN_ENC_KEY: ${TOKEN_ENC_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Postgres
       POSTGRES_HOST: postgres
-      POSTGRES_PORT: 10101
+      POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-wayfarer}
       POSTGRES_USER: ${POSTGRES_USER:-wayfarer}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wayfarer}
@@ -21,7 +30,7 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     ports:
-      - "${POSTGRES_PORT:-10101}:10101"
+      - "127.0.0.1:${POSTGRES_PORT:-10101}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wayfarer}
       POSTGRES_USER: ${POSTGRES_USER:-wayfarer}

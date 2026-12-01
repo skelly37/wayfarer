@@ -1,0 +1,11 @@
+{
+  "home": {
+    "date_picker": {
+      "today": "Today",
+      "prev_day_aria": "Previous day",
+      "next_day_aria": "Next day",
+      "pick_aria": "Pick a date"
+    },
+    "load_error": "Some data could not be loaded."
+  }
+}

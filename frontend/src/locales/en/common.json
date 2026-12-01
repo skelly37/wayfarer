@@ -1,0 +1,33 @@
+{
+  "nav": {
+    "back": "Back",
+    "home": "Home",
+    "summaries": "Summaries",
+    "trainings": "Trainings",
+    "rankings": "Rankings",
+    "profile_menu": { "aria": "Profile", "settings": "Settings", "logout": "Log out" }
+  },
+  "common": {
+    "loading": "Loading…",
+    "empty": "No data",
+    "error": "Something went wrong. Try again.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "close": "Close",
+    "search": "Search",
+    "actions": {
+      "refresh": "Refresh",
+      "refresh_tooltip": "Fetched from cache. Click to force refresh this view.",
+      "edit_layout": "Edit layout",
+      "save_layout": "Done",
+      "cancel_edit": "Cancel",
+      "add_tile": "Add tile"
+    },
+    "grid": {
+      "empty_state": "No tiles on your dashboard yet.",
+      "placeholder_title": "Tile Placeholder ({size})",
+      "resize_label": "Size"
+    }
+  }
+}

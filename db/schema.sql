@@ -2,8 +2,30 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE users (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    google_sub TEXT UNIQUE,
+    email TEXT
 );
+
+-- Google OAuth tokens, AES-GCM encrypted by the backend (TOKEN_ENC_KEY).
+-- refresh_token_enc is nullable only because Google may omit it; it is kept once stored.
+CREATE TABLE google_tokens (
+    user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    access_token_enc BYTEA NOT NULL,
+    refresh_token_enc BYTEA,
+    access_expires_at TIMESTAMPTZ NOT NULL,
+    scopes TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Browser sessions; only a SHA-256 of the cookie value is stored.
+CREATE TABLE sessions (
+    token_hash BYTEA PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_sessions_expires_at ON sessions (expires_at);
 
 CREATE TABLE settings (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -80,10 +102,34 @@ CREATE TABLE training_exercise_names (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    suggested_reps INT CHECK (suggested_reps IS NULL OR suggested_reps >= 0),
-    suggested_weight NUMERIC(6, 2) CHECK (suggested_weight IS NULL OR suggested_weight >= 0),
 
     UNIQUE (user_id, name)
+);
+
+CREATE TABLE training_exercise_assignment (
+    training_type_id BIGINT NOT NULL REFERENCES training_types(id) ON DELETE CASCADE,
+    exercise_name_id BIGINT NOT NULL REFERENCES training_exercise_names(id) ON DELETE CASCADE,
+
+    PRIMARY KEY (training_type_id, exercise_name_id)
+);
+
+CREATE TABLE training_presets (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    training_type_id BIGINT NOT NULL REFERENCES training_types(id) ON DELETE RESTRICT,
+
+    UNIQUE (user_id, name)
+);
+
+CREATE TABLE training_presets_component (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    training_preset_id BIGINT NOT NULL REFERENCES training_presets(id) ON DELETE CASCADE,
+    exercise_name_id BIGINT NOT NULL REFERENCES training_exercise_names(id) ON DELETE RESTRICT,
+    seq_order INT NOT NULL DEFAULT 1 CHECK (seq_order > 0),
+    superset_group INT CHECK (superset_group IS NULL OR superset_group > 0),
+
+    UNIQUE (training_preset_id, seq_order)
 );
 
 CREATE TABLE trainings (
@@ -103,12 +149,25 @@ CREATE TABLE training_exercises (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     training_id BIGINT NOT NULL REFERENCES trainings(id) ON DELETE CASCADE,
     exercise_name_id BIGINT NOT NULL REFERENCES training_exercise_names(id) ON DELETE RESTRICT,
-    seq_order INT NOT NULL,
-    reps INT NOT NULL CHECK (reps >= 0),
-    weight NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (weight >= 0),
-    suggested_reps INT NOT NULL CHECK (suggested_reps >= 0),
-    suggested_weight NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (suggested_weight >= 0),
+    previous_training_exercise_id BIGINT REFERENCES training_exercises(id) ON DELETE SET NULL,
+    seq_order INT NOT NULL CHECK (seq_order > 0),
+    superset_group INT CHECK (superset_group IS NULL OR superset_group > 0),
+    series INT NOT NULL DEFAULT 1 CHECK (series > 0),
+    reps INT CHECK (reps IS NULL OR reps > 0),
+    seconds INT CHECK (seconds IS NULL OR seconds > 0),
+    weight NUMERIC(6, 2) CHECK (weight IS NULL OR weight > 0),
+    -- Suggestion set after this training, for the next time
+    suggested_after_series INT NOT NULL DEFAULT 1 CHECK (suggested_after_series > 0),
+    suggested_after_reps INT CHECK (suggested_after_reps IS NULL OR suggested_after_reps > 0),
+    suggested_after_seconds INT CHECK (suggested_after_seconds IS NULL OR suggested_after_seconds > 0),
+    suggested_after_weight NUMERIC(6, 2) CHECK (suggested_after_weight IS NULL OR suggested_after_weight > 0),
     notes TEXT,
 
+    CHECK (reps IS NOT NULL OR seconds IS NOT NULL),
+    CHECK (suggested_after_reps IS NOT NULL OR suggested_after_seconds IS NOT NULL),
+    CHECK (previous_training_exercise_id IS NULL OR previous_training_exercise_id <> id),
     UNIQUE (training_id, seq_order)
 );
+
+CREATE INDEX idx_training_exercises_exercise_name ON training_exercises (exercise_name_id);
+CREATE INDEX idx_training_exercises_prev ON training_exercises (previous_training_exercise_id) WHERE previous_training_exercise_id IS NOT NULL;

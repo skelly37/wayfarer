@@ -1,0 +1,16 @@
+.set-page { display: flex; flex-direction: column; gap: 18px; max-width: 900px; }
+.set-card { border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.set-card h2 { margin: 0; font-size: 1rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.set-row { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: center; }
+.set-row label { font-weight: 500; }
+.set-radios { display: flex; flex-wrap: wrap; gap: 14px; }
+.set-radios label { font-weight: 400; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.set-actions { display: flex; justify-content: flex-end; gap: 10px; align-items: center; }
+.set-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.set-table th, .set-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+.set-hist { background: #8881; font-size: 13px; }
+.set-dict-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.set-dict-row input { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: Canvas; color: inherit; }
+.set-dict-add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.set-dict-add input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: Canvas; color: inherit; }
+@media (max-width: 640px) { .set-row { grid-template-columns: 1fr; gap: 4px; } }

@@ -1,0 +1,54 @@
+{
+  "settings": {
+    "title": "Settings",
+    "saved": "Saved",
+    "general": {
+      "title": "General Preferences",
+      "timezone": "Timezone",
+      "timezone_hint": "All dates and times in the app are displayed in this timezone.",
+      "language": "Language",
+      "units": "Units",
+      "units_metric": "Metric (km, m, kg)",
+      "units_imperial": "Imperial (mi, ft, lb)",
+      "time_format": "Time Format",
+      "time_24h": "24-hour",
+      "time_12h": "12-hour (AM/PM)",
+      "save": "Save Changes"
+    },
+    "goals": {
+      "title": "Goals",
+      "goal": "Goal",
+      "current_value": "Current Value",
+      "effective_from": "Effective From",
+      "since_date": "Since {date}",
+      "action": "Action",
+      "change": "Change",
+      "view_history": "View History ({count})",
+      "steps": "Daily Steps",
+      "distance": "Daily Distance",
+      "sleep": "Sleep Duration",
+      "weight": "Target Weight",
+      "not_set": "Not set",
+      "hours": "Hours",
+      "minutes": "Minutes"
+    },
+    "gym": {
+      "title": "Gym Dictionaries",
+      "training_types": "Training Types",
+      "manage_types": "Manage Types ({count})",
+      "exercises": "Saved Exercises",
+      "manage_exercises": "Manage Exercises ({count})",
+      "presets": "Training Presets",
+      "manage_presets": "Manage Presets ({count})",
+      "add_name": "Name",
+      "add": "Add",
+      "rename": "Rename",
+      "edit": "Edit",
+      "assigned_types": "Training types",
+      "preset_type": "Training type",
+      "preset_exercises": "Exercises",
+      "add_exercise": "+ Add exercise",
+      "in_use_error": "Cannot delete: item is currently used in a training."
+    }
+  }
+}

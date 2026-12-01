@@ -1,0 +1,43 @@
+{
+  "trainings": {
+    "title": "Trainings",
+    "actions": { "add_training": "Add Training", "open": "Open" },
+    "search": {
+      "title": "Search Trainings",
+      "filter_type": "Training Type",
+      "all_types": "All Types",
+      "filter_exercise": "Exercise",
+      "any_exercise": "Any Exercise",
+      "date_from": "From",
+      "date_to": "To",
+      "results_count": "{count} trainings found",
+      "exercises_count": "{count} exercises",
+      "linked_badge": "Linked Google Activity",
+      "manual_badge": "Manual entry",
+      "empty": "No trainings found",
+      "clear": "Clear filters"
+    },
+    "calendar": { "prev": "Previous month", "next": "Next month" },
+    "progression": {
+      "title": "Exercise Progression",
+      "select_exercise": "Select exercise",
+      "period": "Period",
+      "p30d": "30d",
+      "p90d": "90d",
+      "p1y": "1y",
+      "pall": "All",
+      "chart_title": "Progression Trend",
+      "line_actual": "Actual",
+      "line_suggested": "Suggested",
+      "history_title": "Execution History",
+      "history_for": "Execution History: {name}",
+      "no_exercise": "Select an exercise to see its progression",
+      "empty": "No data for this exercise in the selected period",
+      "tt_date": "Date",
+      "tt_before": "Suggested Before",
+      "tt_actual": "Actual",
+      "tt_after": "Suggested After",
+      "sug_short": "Sug."
+    }
+  }
+}

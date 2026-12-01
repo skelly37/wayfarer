@@ -1,0 +1,43 @@
+import { useCallback } from "react";
+import { getJson } from "../api/client";
+import type { ActivitiesResponse, DailySummary, WeightResponse } from "../api/types";
+import { useSettings } from "../settings/SettingsContext";
+import type { GoalKey } from "../settings/SettingsContext";
+import type { HomeTileData } from "../tiles/types";
+import { addDays } from "../utils/format";
+import { useApi } from "./useApi";
+
+export function useHomeData(date: string) {
+  const { goalOn } = useSettings();
+  const summary = useApi<DailySummary>(
+    (force) => getJson(`/api/v1/dailySummary/${date}`, { refresh: force ? "true" : undefined }),
+    [date],
+  );
+  const acts = useApi<ActivitiesResponse>(
+    (force) => getJson("/api/v1/activities", { from: date, to: date, refresh: force ? "true" : undefined }),
+    [date],
+  );
+  const weight = useApi<WeightResponse>(
+    (force) => getJson("/api/v1/weight", { from: addDays(date, -90), to: date, refresh: force ? "true" : undefined }),
+    [date],
+  );
+
+  const goal = useCallback((key: GoalKey) => goalOn(key, date), [goalOn, date]);
+  const loading = summary.loading || acts.loading || weight.loading;
+
+  const data: HomeTileData = {
+    mode: "home",
+    date,
+    summary: summary.data ?? null,
+    activities: acts.data?.items ?? [],
+    weight: weight.data?.points ?? [],
+    goal,
+    loading,
+  };
+  const reload = () => {
+    summary.reload();
+    acts.reload();
+    weight.reload();
+  };
+  return { data, loading, error: !!(summary.error || acts.error || weight.error), reload };
+}

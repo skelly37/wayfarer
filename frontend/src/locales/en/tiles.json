@@ -1,0 +1,79 @@
+{
+  "tiles": {
+    "steps": {
+      "title": "Steps",
+      "total": "Total Steps",
+      "active_hours": "Active Hours",
+      "most_active_hour": "Most Active Hour"
+    },
+    "distance": {
+      "title": "Distance",
+      "total": "Total Distance",
+      "from_activities": "Recorded in Activities",
+      "background_movement": "Daily Background Movement",
+      "longest_day": "Longest Day",
+      "split": "Activity vs Background",
+      "split_value": "{act}% / {bg}%"
+    },
+    "heart_rate": {
+      "title": "Heart Rate"
+    },
+    "sleep": {
+      "title": "Sleep"
+    },
+    "vitals_hub": {
+      "title": "Daily Vitals",
+      "hrv": "HRV",
+      "spo2": "SpO2",
+      "br": "Breathing Rate",
+      "hrv_unit": "ms",
+      "spo2_unit": "%",
+      "br_unit": "brpm",
+      "spo2_range": "Min–Max: {min}–{max}%"
+    },
+    "vital_single": {
+      "title": "Single Vital"
+    },
+    "activities": {
+      "title": "Activities & Trainings",
+      "count": "{count} activities",
+      "total_activities": "Total Activities",
+      "total_duration": "Total Duration",
+      "kind": {
+        "gps": "GPS",
+        "training": "Training",
+        "activity": "Activity"
+      }
+    },
+    "weight": {
+      "title": "Weight",
+      "target": "Target: {target}",
+      "to_goal": "{diff} to goal",
+      "avg": "Period Average",
+      "change": "Net Change",
+      "start": "Start Weight",
+      "end": "End Weight",
+      "min_max": "Min / Max Weight",
+      "target_weight": "Target Weight",
+      "measurements": "Measurements",
+      "time": "Time",
+      "value": "Weight",
+      "trend_ma": "7d moving avg"
+    },
+    "common": {
+      "goal": "Goal: {goal}",
+      "no_goal": "No goal",
+      "daily_goal": "Daily Goal",
+      "total": "Total",
+      "daily_average": "Daily Average",
+      "avg_per_day": "Avg: {val} / day",
+      "days_goal_met": "Days Goal Met",
+      "goal_met_days": "{met}/{total} days goal met",
+      "best_day": "Best Day",
+      "delta_vs_previous": "vs previous period",
+      "vs_previous": "{delta}% vs previous period",
+      "cumulative_chart": "Cumulative",
+      "hourly_chart": "Hourly"
+    }
+  }
+}

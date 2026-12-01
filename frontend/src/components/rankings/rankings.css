@@ -1,0 +1,18 @@
+.rk-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.rk-head h1 { margin: 0; font-size: 1.3rem; text-transform: uppercase; }
+.rk-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+.rk-bar select, .rk-bar input { font: inherit; padding: 4px 6px; }
+.rk-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.rk-seg button { border: 0; background: none; color: inherit; font: inherit; padding: 4px 10px; cursor: pointer; }
+.rk-seg button.on { background: var(--accent); color: #fff; }
+.rk-range { display: inline-flex; gap: 6px; align-items: center; }
+.rk-table-wrap { overflow-x: auto; }
+.rk-table { width: 100%; border-collapse: collapse; }
+.rk-table th, .rk-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.rk-table td.name { white-space: normal; }
+.rk-table th select { font: inherit; max-width: 140px; }
+.rk-sort { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0 4px; }
+.rk-sort.on { color: var(--accent); font-weight: 700; }
+.rk-table a { color: var(--accent); text-decoration: none; }
+.rk-table td.num { font-variant-numeric: tabular-nums; }
+.rk-label { color: var(--muted); font-size: .85rem; margin-right: 6px; }

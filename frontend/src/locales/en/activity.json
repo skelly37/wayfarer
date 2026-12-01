@@ -1,0 +1,126 @@
+{
+  "activity": {
+    "loading": "Loading…",
+    "not_found": "Activity not found",
+    "not_found_hint": "It may have been deleted or the link is wrong.",
+    "load_error": "Could not load the activity.",
+    "back_to_trainings": "Back to trainings",
+    "no_data": "No data",
+    "new_title": "New training",
+    "header": {
+      "add_training": "Add Training",
+      "edit_training": "Edit Training",
+      "pair_training": "Pair Existing Training",
+      "pair_google": "Pair with Google Activity",
+      "refresh": "Refresh",
+      "manual_source": "Manual entry"
+    },
+    "time": {
+      "title": "Time",
+      "start": "Start",
+      "stop": "Stop",
+      "total_duration": "Total duration",
+      "active_duration": "Active duration",
+      "events": "Events",
+      "event_start": "Start",
+      "event_stop": "Stop",
+      "event_pause": "Pause",
+      "event_resume": "Resume"
+    },
+    "distance": {
+      "title": "Distance",
+      "distance": "Distance",
+      "steps_total": "Steps total",
+      "pace_km": "Pace (min/km)",
+      "pace_mi": "Pace (min/mi)",
+      "speed_km": "Speed (km/h)",
+      "speed_mi": "Speed (mph)"
+    },
+    "heart_rate": {
+      "title": "Heart Rate",
+      "avg": "Avg: {bpm} bpm",
+      "min": "Min: {bpm} bpm",
+      "max": "Max: {bpm} bpm",
+      "avg_line_label": "Avg BPM",
+      "time_in_zones": "Time in each zone",
+      "zones": {
+        "below": "Below zones",
+        "light": "Light",
+        "moderate": "Moderate",
+        "vigorous": "Vigorous",
+        "peak": "Peak"
+      }
+    },
+    "elevation": {
+      "title": "Elevation",
+      "start": "Start: {alt}",
+      "min": "Min: {alt}",
+      "max": "Max: {alt}",
+      "gain": "Elevation gain: +{gain}"
+    },
+    "training": {
+      "title": "Gym Training",
+      "type": "Training Type",
+      "notes": "Training Notes",
+      "date": "Date",
+      "time": "Time",
+      "google_activity": "Google activity",
+      "none": "— none (standalone) —",
+      "col_order": "#",
+      "col_superset": "Superset",
+      "col_exercise": "Exercise",
+      "col_suggested_before": "Suggested Before",
+      "col_actual": "Actual",
+      "col_suggested_after": "Suggested After",
+      "col_notes": "Notes",
+      "add_row": "Add Exercise",
+      "remove_row": "Remove",
+      "choose_exercise": "— choose exercise —",
+      "choose_type": "— choose type —",
+      "preset": "Preset",
+      "choose_preset": "— apply preset —",
+      "series_short": "ser",
+      "reps_short": "rep",
+      "seconds_short": "sec",
+      "weight_short": "kg",
+      "new_type": "+ New type…",
+      "new_type_name": "New type name",
+      "create": "Create",
+      "save": "Save Training",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "confirm_delete": "Delete this training?",
+      "reps": "reps",
+      "empty": "No exercises yet.",
+      "save_error": "Could not save the training.",
+      "invalid_set": "Each exercise needs series ≥ 1 and at least reps (≥ 1) or seconds (≥ 1).",
+      "need_type": "Choose a training type first.",
+      "future_date": "Date cannot be in the future."
+    },
+    "pair": {
+      "title_existing": "Pair existing training",
+      "title_google": "Pair with Google activity",
+      "none_existing": "No standalone trainings on that day.",
+      "none_google": "No Google activities on that day.",
+      "error": "Pairing failed."
+    },
+    "map": {
+      "layers": {
+        "hybrid": "Hybrid",
+        "topo": "Topo",
+        "satellite": "Satellite"
+      },
+      "color_by": {
+        "label": "Route color",
+        "hr_zone": "HR Zone",
+        "elevation": "Elevation"
+      },
+      "markers": {
+        "start": "Start",
+        "finish": "Finish",
+        "max_elevation": "Max elevation ({alt})"
+      }
+    }
+  }
+}

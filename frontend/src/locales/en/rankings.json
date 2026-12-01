@@ -1,0 +1,62 @@
+{
+  "rankings": {
+    "title": "Rankings",
+    "refresh": "Refresh",
+    "empty": "No activities found for these filters",
+    "filters": {
+      "period": "Period",
+      "year": "Year",
+      "month": "Month",
+      "30d": "30d",
+      "custom": "Custom",
+      "activity_type": "Activity Type",
+      "all_types": "All Types",
+      "sort_by": "Sort by",
+      "column_n": "Column {n}",
+      "limit": "Limit",
+      "top_n": "Top {n}",
+      "all": "All",
+      "from": "From",
+      "to": "To",
+      "prev": "Previous period",
+      "next": "Next period",
+      "max_year_note": "Maximum range is 1 year"
+    },
+    "types": {
+      "hiking": "Hiking",
+      "walking": "Walking",
+      "running": "Running",
+      "treadmill": "Treadmill",
+      "cycling": "Cycling",
+      "swimming": "Swimming",
+      "pool_swimming": "Pool Swimming",
+      "open_water": "Open Water Swimming",
+      "rowing": "Rowing",
+      "elliptical": "Elliptical",
+      "skiing": "Skiing",
+      "yoga": "Yoga",
+      "weightlifting": "Weightlifting"
+    },
+    "metrics": {
+      "distance": "Distance",
+      "steps": "Steps",
+      "total_duration": "Total Duration",
+      "active_duration": "Active Duration",
+      "pace": "Pace",
+      "speed": "Speed",
+      "avg_hr": "Avg HR",
+      "max_hr": "Max HR",
+      "min_hr": "Min HR",
+      "elevation_gain": "Elevation Gain",
+      "max_elevation": "Max Elevation",
+      "swim_lengths": "Swim Lengths"
+    },
+    "table": {
+      "rank": "#",
+      "display_name": "Display Name",
+      "date": "Date",
+      "action": "Action",
+      "view": "View"
+    }
+  }
+}
