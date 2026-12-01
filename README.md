@@ -82,6 +82,7 @@ Disclaimer: history will not be kept, finished items will be removed
   - Add an option to export training data, to e.g. csv
   - Test mobile responsiveness
   - Add a view to combine multiple mapped activities on one leaflet. So the user can generate e.g. "All my trips in Tatry"
+  - Add polish translation
 - General
   - Add tests
   - Use the tests to prepare a demo without my personal data
