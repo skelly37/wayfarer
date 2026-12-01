@@ -281,5 +281,5 @@ Authorization: Bearer {{token}}
 @photourl_str = {{getProfile.response.body.photos[0].url}}
 # year/month/day
 @birthday_json = {{getProfile.response.body.birthdays}}
-GET https://people.googleapis.com/v1/people/me
+GET https://people.googleapis.com/v1/people/me?personFields=names,photos
 Authorization: Bearer {{token}}
