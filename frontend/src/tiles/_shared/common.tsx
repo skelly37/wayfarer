@@ -38,19 +38,21 @@ export const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 export const present = (v: number | null | undefined): v is number => v != null && isFinite(v);
 
 export function Progress({ pct }: { pct: number | null }) {
-  const p = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  if (pct == null) return null;
+  const p = Math.max(0, Math.min(100, pct));
+  const status = pct >= 100 ? " met" : " missed";
   return (
-    <div className={`tl-progress${pct != null && pct >= 100 ? " met" : ""}`}>
+    <div className={`tl-progress${status}`}>
       <div style={{ width: `${p}%` }} />
     </div>
   );
 }
 
-export function Stat({ label, value }: { label: string; value: ReactNode }) {
+export function Stat({ label, value, valueClassName }: { label: string; value: ReactNode; valueClassName?: string }) {
   return (
     <div className="tl-stat">
       <div className="l">{label}</div>
-      <div className="v">{value}</div>
+      <div className={`v${valueClassName ? ` ${valueClassName}` : ""}`}>{value}</div>
     </div>
   );
 }
@@ -71,5 +73,15 @@ export function Shell({ title, size, onClick, children }: { title: string; size:
 }
 
 export const Empty = () => <div className="tl-empty">{t("common.empty")}</div>;
+
+export const GOAL_MET_COLOR = "#34a853";
+export const GOAL_MISSED_COLOR = "#ea4335";
+
+export const tooltipStyle = {
+  background: "Canvas",
+  border: "1px solid var(--border)",
+  borderRadius: 8,
+  color: "CanvasText",
+};
 
 export const gridProps = { stroke: "#8884", strokeDasharray: "3 3" };

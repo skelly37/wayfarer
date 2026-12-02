@@ -13,6 +13,9 @@
 .tl-progress { height: 8px; border-radius: 4px; background: #8883; overflow: hidden; }
 .tl-progress > div { height: 100%; background: var(--accent); border-radius: 4px; }
 .tl-progress.met > div { background: #34a853; }
+.tl-progress.missed > div { background: #ea4335; }
+.goal-met { color: #34a853; }
+.goal-missed { color: #ea4335; }
 .tl-delta { font-size: 12px; font-weight: 600; }
 .tl-delta.up { color: #34a853; }
 .tl-delta.down { color: #ea4335; }
@@ -24,25 +27,48 @@
 .tl-section { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
 .tl-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
 .tl .recharts-text, .tl-modal .recharts-text { fill: currentColor; opacity: .7; font-size: 11px; }
-.tl-vitals { display: grid; gap: 10px; flex: 1; min-height: 0; }
-.tl-vitals.h { grid-template-columns: repeat(3, 1fr); }
-.tl-vitals.v { grid-template-columns: repeat(2, 1fr); }
-.tl-vitals.compact { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tl-vitals { display: grid; gap: 8px; flex: 1; min-height: 0; }
+.tl-vitals.h { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tl-vitals.v { grid-template-columns: 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.tl-vitals.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tl-vitals.compact .tl-vital { padding: 6px 8px; }
 .tl-vitals.compact .tl-vital .n { font-size: 18px; }
 @media (max-width: 1023px) {
-  .tl-vitals.h { grid-template-columns: repeat(2, 1fr); }
+  .tl-vitals.h { grid-template-columns: 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
 }
-.tl-vital { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
-.tl-vital .n { font-size: 24px; font-weight: 700; }
+.tl-vital {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--card);
+}
+.tl-vitals.v .tl-vital,
+.tl-vitals.h .tl-vital {
+  flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
+}
+.tl-vitals.h .tl-vital { flex-direction: column; align-items: flex-start; justify-content: center; }
+.tl-vital-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-vital-val { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.tl-vitals.h .tl-vital-val,
+.tl-vitals.compact .tl-vital-val { align-items: flex-start; }
+.tl-vital .n { font-size: 22px; font-weight: 700; white-space: nowrap; }
 .tl-vital .u { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .tl-acts { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
 .tl-act { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
-.tl-act:hover { background: var(--card); }
+.tl-act:hover { background: #8882; border-radius: 6px; }
 .tl-act .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .tl-act .dt, .tl-act .tm, .tl-act .du { color: var(--muted); white-space: nowrap; }
 .tl-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
 .tl-badge.gps { border-color: #34a853; color: #34a853; }
 .tl-badge.training { border-color: #fbbc04; color: #b58900; }
 .tl-act .go { color: var(--muted); }
+.tl-act-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.tl-act-chip {
+  font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 10px;
+  border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer;
+  white-space: nowrap;
+}
+.tl-act-chip:hover { background: #8882; }
+.tl-act-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.tl-act-chip .cnt { opacity: .75; }
 .tl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tl-table td, .tl-table th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.tl-table td, .tl-table th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.tl-table tbody tr:hover, .tl-table tbody tr.hl { background: #8882; }

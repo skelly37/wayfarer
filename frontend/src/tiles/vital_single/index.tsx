@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import { fmtNumber } from "../../utils/format";
+import { fmtAvg } from "../../utils/format";
 import { Delta, Empty, Shell, mean, present, usePrefs } from "../_shared/common";
 import type { TileDefinition, TileProps } from "../types";
 
@@ -18,17 +18,17 @@ function Tile({ size, data, config }: TileProps) {
       : vital === "spo2" ? v?.avgSaturation
       : v?.breathsPerMinute;
 
-    if (!raw) return <Shell title={label} size={size}><Empty /></Shell>;
+    if (!raw || raw <= 0) return <Shell title={label} size={size}><Empty /></Shell>;
 
     return (
       <Shell title={label} size={size}>
         <div className="tl-big">
-          {fmtNumber(raw, p, vital === "spo2" ? 1 : 0)}
+          {fmtAvg(raw, p, 2)}
           <span className="tl-sub" style={{ marginLeft: 4 }}>{unit}</span>
         </div>
         {vital === "spo2" && v?.minSaturation && v?.maxSaturation ? (
           <div className="tl-sub">
-            {t("tiles.vitals_hub.spo2_range", { min: fmtNumber(v.minSaturation, p, 0), max: fmtNumber(v.maxSaturation, p, 0) })}
+            {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(v.minSaturation, p, 2), max: fmtAvg(v.maxSaturation, p, 2) })}
           </div>
         ) : null}
       </Shell>
@@ -40,17 +40,26 @@ function Tile({ size, data, config }: TileProps) {
     : vital === "spo2" ? d.vitals?.spo2Avg
     : d.vitals?.breathsPerMinute;
 
-  const avg = mean(data.days.map(pick).filter(present));
-  const prevAvg = mean(data.prevDays.map(pick).filter(present));
+  const avg = mean(data.days.map(pick).filter(present).filter((x) => x > 0));
+  const prevAvg = mean(data.prevDays.map(pick).filter(present).filter((x) => x > 0));
+  const spo2Mins = vital === "spo2" ? data.days.map((d) => d.vitals?.spo2Min).filter(present).filter((x) => x > 0) : [];
+  const spo2Maxs = vital === "spo2" ? data.days.map((d) => d.vitals?.spo2Max).filter(present).filter((x) => x > 0) : [];
+  const spo2Min = spo2Mins.length ? Math.min(...spo2Mins) : null;
+  const spo2Max = spo2Maxs.length ? Math.max(...spo2Maxs) : null;
 
   if (avg == null) return <Shell title={label} size={size}><Empty /></Shell>;
 
   return (
     <Shell title={label} size={size}>
       <div className="tl-big">
-        {fmtNumber(avg, p, vital === "hrv" ? 0 : 1)}
+        {fmtAvg(avg, p, 2)}
         <span className="tl-sub" style={{ marginLeft: 4 }}>{unit}</span>
       </div>
+      {vital === "spo2" && spo2Min != null && spo2Max != null && (
+        <div className="tl-sub">
+          {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(spo2Min, p, 2), max: fmtAvg(spo2Max, p, 2) })}
+        </div>
+      )}
       <Delta cur={avg} prev={prevAvg} />
     </Shell>
   );

@@ -5,9 +5,10 @@
     "summaries": "Summaries",
     "trainings": "Trainings",
     "rankings": "Rankings",
-    "profile_menu": { "aria": "Profile", "settings": "Settings", "logout": "Log out" }
+    "profile_menu": { "aria": "Profile", "welcome": "Welcome, {name}", "settings": "Settings", "logout": "Log out" }
   },
   "common": {
+    "ok": "OK",
     "loading": "Loading…",
     "empty": "No data",
     "error": "Something went wrong. Try again.",

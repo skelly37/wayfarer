@@ -1,5 +1,5 @@
 import type { Prefs } from "../../utils/format";
-import { fmtDistanceMm, fmtDuration, fmtElevationM, fmtNumber } from "../../utils/format";
+import { fmtAvg, fmtDistanceMm, fmtDuration, fmtElevationM, fmtNumber } from "../../utils/format";
 
 /**
  * Base units of values in RankingItem.metrics (as sent by the backend):
@@ -42,9 +42,9 @@ export const RANKING_METRICS: RankingMetric[] = [
   },
   {
     key: "speed", labelKey: "rankings.metrics.speed", unit: "km/h", types: MOVING,
-    format: (v, p) => (p.units === "metric" ? `${fmtNumber(v, p, 1)} km/h` : `${fmtNumber(v / MI_KM, p, 1)} mph`),
+    format: (v, p) => (p.units === "metric" ? `${fmtAvg(v, p, 2)} km/h` : `${fmtAvg(v / MI_KM, p, 2)} mph`),
   },
-  { key: "avg_hr", labelKey: "rankings.metrics.avg_hr", unit: "bpm", format: (v, p) => `${fmtNumber(v, p)} bpm` },
+  { key: "avg_hr", labelKey: "rankings.metrics.avg_hr", unit: "bpm", format: (v, p) => `${fmtAvg(v, p, 2)} bpm` },
   { key: "max_hr", labelKey: "rankings.metrics.max_hr", unit: "bpm", format: (v, p) => `${fmtNumber(v, p)} bpm` },
   { key: "min_hr", labelKey: "rankings.metrics.min_hr", unit: "bpm", lowerIsBetter: true, format: (v, p) => `${fmtNumber(v, p)} bpm` },
   { key: "elevation_gain", labelKey: "rankings.metrics.elevation_gain", unit: "mm", types: ["hiking", "walking", "running", "cycling", "skiing"], format: (v, p) => `+${fmtElevationM(v / 1000, p)}` },

@@ -21,7 +21,12 @@ export default function TrainingCalendar({ days, today, selected, onPick }: Prop
   const label = new Intl.DateTimeFormat(prefs.locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(first);
   const ymStr = `${ym.y}-${pad(ym.m + 1)}`;
   const nextDisabled = ymStr >= today.slice(0, 7);
-  const move = (d: number) => setYm((c) => { const x = new Date(Date.UTC(c.y, c.m + d, 1)); return { y: x.getUTCFullYear(), m: x.getUTCMonth() }; });
+  const move = (d: number) => setYm((c) => {
+    const x = new Date(Date.UTC(c.y, c.m + d, 1));
+    const nextYm = `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}`;
+    if (nextYm > today.slice(0, 7)) return c;
+    return { y: x.getUTCFullYear(), m: x.getUTCMonth() };
+  });
   const dowFmt = new Intl.DateTimeFormat(prefs.locale, { weekday: "narrow", timeZone: "UTC" });
   const dow = Array.from({ length: 7 }, (_, i) => dowFmt.format(new Date(Date.UTC(2024, 0, 1 + i))));
 

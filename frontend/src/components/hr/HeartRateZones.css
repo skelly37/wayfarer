@@ -1,0 +1,12 @@
+.hr-zonebar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #8883; }
+.hr-zonebar > div { height: 100%; transition: opacity .15s; }
+.hr-zonebar > div.dim { opacity: .3; }
+.hr-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .75rem; }
+.hr-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.hr-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.hr-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.hr-table th { text-align: left; font-size: .75rem; color: var(--muted); font-weight: 500; }
+.hr-table th, .hr-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.hr-table td.num, .hr-table th.num { text-align: right; }
+.hr-table tbody tr { cursor: default; }
+.hr-table tbody tr:hover, .hr-table tbody tr.hl { background: #8882; }

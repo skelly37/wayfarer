@@ -31,12 +31,6 @@ func getLastSleep(start, end time.Time, health *google.GoogleClient) outputs.Sle
 }
 
 func getHeartRate(dateStr, nextDateStr string, start, end time.Time, sleep outputs.Sleep, health *google.GoogleClient) outputs.HeartRate {
-	zonesFilter := fmt.Sprintf(`daily_heart_rate_zones.date >= "%s" AND daily_heart_rate_zones.date < "%s"`, dateStr, nextDateStr)
-	var hrZones responses.HeartRateZones
-	if zPoints := google.ListAll[responses.HeartRateZonesPoint](health, google.List("daily-heart-rate-zones"), google.Filter(zonesFilter)); len(zPoints) > 0 {
-		hrZones = zPoints[0].Body.HeartRateZones
-	}
-
 	hrStart := start
 	if sleep.Interval.StartTime != "" {
 		if st, err := time.Parse(time.RFC3339, sleep.Interval.StartTime); err == nil && st.Before(hrStart) {
@@ -44,53 +38,7 @@ func getHeartRate(dateStr, nextDateStr string, start, end time.Time, sleep outpu
 		}
 	}
 
-	heartRate := google.RollUpAll[responses.HeartRatePoint](health, google.RollUp("heart-rate"), hrStart, end, 300)
-
-	result := outputs.HeartRate{
-		HeartRateZones: hrZones,
-		Readings:       make([]outputs.HeartRateReading, 0, len(heartRate)),
-	}
-
-	if len(heartRate) == 0 {
-		return result
-	}
-
-	var minVal, maxVal float64
-	hasDayPoint := false
-
-	for _, p := range slices.Backward(heartRate) {
-		inDay := true
-		if t, err := time.Parse(time.RFC3339, p.EndTime); err == nil {
-			inDay = !t.Before(start) && t.Before(end.Add(5*time.Minute))
-		}
-		if inDay {
-			if !hasDayPoint {
-				minVal = p.HeartRate.MinBeatsPerMinute
-				maxVal = p.HeartRate.MaxBeatsPerMinute
-				hasDayPoint = true
-			} else {
-				if p.HeartRate.MinBeatsPerMinute < minVal {
-					minVal = p.HeartRate.MinBeatsPerMinute
-				}
-				if p.HeartRate.MaxBeatsPerMinute > maxVal {
-					maxVal = p.HeartRate.MaxBeatsPerMinute
-				}
-			}
-		}
-
-		result.Readings = append(result.Readings, outputs.HeartRateReading{
-			Start:   p.StartTime,
-			End:     p.EndTime,
-			Average: p.HeartRate.AverageBeatsPerMinute,
-			Min:     p.HeartRate.MinBeatsPerMinute,
-			Max:     p.HeartRate.MaxBeatsPerMinute,
-		})
-	}
-
-	result.Min = minVal
-	result.Max = maxVal
-
-	return result
+	return fetchHeartRate(health, dateStr, nextDateStr, hrStart, end, start, end, 300)
 }
 
 func getDailyVitals(dateStr, nextDateStr string, health *google.GoogleClient) outputs.DailyVitals {

@@ -23,7 +23,6 @@
 .tile-edit-bar { position: absolute; top: 4px; left: 4px; right: 4px; display: flex; gap: 4px; align-items: center; z-index: 2; }
 .tile-edit-bar .btn { padding: 2px 8px; background: Canvas; }
 .tile-edit-bar .grow { flex: 1; }
-.tile-handle { padding: 2px 8px; background: Canvas; border: 1px solid var(--border); border-radius: 8px; cursor: grab; }
 .tile-size-bar { position: absolute; bottom: 4px; left: 4px; right: 4px; display: flex; gap: 4px; justify-content: center; z-index: 2; }
 .tile-size-bar .btn { padding: 2px 8px; font-size: .75rem; background: Canvas; }
 .tile-size-bar .btn.primary { background: var(--accent); }

@@ -9,21 +9,21 @@ const mk = (tile: string, size: TileSize, config?: Record<string, string>): Layo
 });
 
 export const DEFAULT_HOME_LAYOUT: LayoutItem[] = [
-  mk("vitals_hub", "2x2"),
-  mk("steps", "2x1"),
-  mk("heart_rate", "1x1"),
-  mk("sleep", "1x1"),
+  mk("vitals_hub", "2x1"),
   mk("distance", "1x1"),
-  mk("weight", "1x1"),
+  mk("steps", "1x1"),
+  mk("heart_rate", "2x2"),
+  mk("sleep", "2x2"),
+  mk("weight", "2x1"),
   mk("activities", "2x1"),
 ];
 export const DEFAULT_SUMMARIES_LAYOUT: LayoutItem[] = [
   mk("vitals_hub", "2x2"),
   mk("sleep", "2x2"),
   mk("steps", "2x1"),
-  mk("heart_rate", "2x1"),
-  mk("activities", "2x2"),
   mk("distance", "2x1"),
+  mk("activities", "2x2"),
+  mk("heart_rate", "2x1"),
   mk("weight", "2x1"),
 ];
 

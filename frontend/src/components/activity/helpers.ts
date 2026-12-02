@@ -1,53 +1,34 @@
 import type { GoogleExerciseSummary, HeartRateZone, TrackPoint } from "../../api/types";
-import { t } from "../../i18n";
+import { HR_ZONE_COLOR, hrZoneForBpm, parseHrZones } from "../../utils/heartRate";
+import type { HrZone } from "../../utils/heartRate";
 
-export const ZONE_COLORS: Record<string, string> = {
-  below: "#90a4ae",
-  light: "#43a047",
-  moderate: "#fdd835",
-  vigorous: "#fb8c00",
-  peak: "#e53935",
-};
+export const ZONE_COLORS: Record<string, string> = HR_ZONE_COLOR;
 
-export interface Zone {
-  key: string;
-  label: string;
-  min: number;
-  max: number | null;
-  color: string;
-}
+export type Zone = HrZone;
 
-/** zones[0] is always "below" (0..firstMin) when any zone is defined */
+/** Parse HR zones via shared parser (0–30 merged into LIGHT). */
 export function buildZones(raw: HeartRateZone[] | undefined): Zone[] {
-  const zs = (raw ?? [])
-    .map((z) => ({ type: (z.heartRateZoneType || "").toLowerCase(), min: Number(z.minBeatsPerMinute), max: Number(z.maxBeatsPerMinute) }))
-    .filter((z) => isFinite(z.min))
-    .sort((a, b) => a.min - b.min);
-  if (zs.length === 0) return [];
-  const out: Zone[] = [{ key: "below", label: t("activity.heart_rate.zones.below"), min: 0, max: zs[0].min, color: ZONE_COLORS.below }];
-  zs.forEach((z, i) => {
-    const label = t(`activity.heart_rate.zones.${z.type}`);
-    out.push({
-      key: z.type || `z${i}`,
-      label: label.startsWith("activity.") ? z.type : label,
-      min: z.min,
-      max: i + 1 < zs.length ? zs[i + 1].min : isFinite(z.max) ? z.max : null,
-      color: ZONE_COLORS[z.type] ?? "#9c27b0",
-    });
-  });
-  return out;
+  return parseHrZones(raw);
 }
 
 export function zoneIndex(hr: number, zones: Zone[]): number {
-  let idx = 0;
-  zones.forEach((z, i) => {
-    if (hr >= z.min) idx = i;
-  });
-  return idx;
+  const z = hrZoneForBpm(hr, zones);
+  if (!z) return 0;
+  const idx = zones.indexOf(z);
+  return idx >= 0 ? idx : 0;
+}
+
+export function isStrengthTraining(ex: GoogleExerciseSummary): boolean {
+  const ty = (ex.exerciseType || "").trim().toUpperCase();
+  const dn = (ex.displayName || "").trim().toLowerCase();
+  return ty === "STRENGTH_TRAINING" || dn === "strength training";
 }
 
 export interface Pt extends TrackPoint {
   ms: number;
+  durSec?: number;
+  minHr?: number;
+  maxHr?: number;
 }
 export const toPts = (pts: TrackPoint[]): Pt[] => pts.map((p) => ({ ...p, ms: new Date(p.time).getTime() }));
 
@@ -59,10 +40,17 @@ export function downsample<T>(arr: T[], max = 700): { item: T; i: number }[] {
   return out;
 }
 
-/** seconds per zone (dt between samples capped at 30s) */
+/** seconds per zone (uses explicit bucket duration when available, else dt between TCX samples capped at 30s) */
 export function timeInZones(pts: Pt[], zones: Zone[]): number[] {
   const res = zones.map(() => 0);
-  if (zones.length === 0) return res;
+  if (zones.length === 0 || pts.length === 0) return res;
+  if (pts.some((p) => p.durSec != null)) {
+    for (const p of pts) {
+      if (!(p.hr > 0)) continue;
+      res[zoneIndex(p.hr, zones)] += p.durSec ?? 60;
+    }
+    return res;
+  }
   for (let i = 0; i < pts.length - 1; i++) {
     if (!(pts[i].hr > 0)) continue;
     const dt = Math.min(30, Math.max(0, (pts[i + 1].ms - pts[i].ms) / 1000));
@@ -74,7 +62,7 @@ export function timeInZones(pts: Pt[], zones: Zone[]): number[] {
 export function hrStats(pts: Pt[]) {
   const v = pts.map((p) => p.hr).filter((h) => h > 0);
   if (!v.length) return null;
-  return { avg: Math.round(v.reduce((a, b) => a + b, 0) / v.length), min: Math.min(...v), max: Math.max(...v) };
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) };
 }
 
 export function elevStats(pts: Pt[], googleGainMm: number | null | undefined) {
@@ -135,21 +123,7 @@ export function fmtMinSec(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** offset (ms) of tz at a given instant: local-wall-clock-as-UTC minus real UTC */
-function tzOffsetMs(at: number, tz: string): number {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-  }).formatToParts(new Date(at));
-  const g = (ty: string) => Number(parts.find((p) => p.type === ty)?.value);
-  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - Math.floor(at / 1000) * 1000;
-}
-/** "YYYY-MM-DD" + "HH:MM" in tz -> ISO UTC */
-export function zonedToUtcIso(day: string, time: string, tz: string): string {
-  const guess = Date.parse(`${day}T${time}:00Z`);
-  let r = guess - tzOffsetMs(guess, tz);
-  r = guess - tzOffsetMs(r, tz);
-  return new Date(r).toISOString();
-}
+export { zonedToUtcIso } from "../../utils/format";
 export function timeOf(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }

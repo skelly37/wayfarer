@@ -8,6 +8,7 @@ import { TileGrid } from "../components/grid/TileGrid";
 import { LayoutActions } from "../components/grid/LayoutActions";
 import { useGridLayout } from "../components/grid/useGridLayout";
 import { DEFAULT_SUMMARIES_LAYOUT } from "../components/grid/layout";
+import { DatePicker } from "../components/DatePicker";
 import type { DateRange } from "../tiles/types";
 import "../components/grid/grid.css";
 
@@ -171,20 +172,35 @@ export default function SummariesPage() {
             ◀
           </button>
           {r.preset === "month" ? (
-            <input type="month" value={r.anchor} max={today.slice(0, 7)} aria-label={label}
-              onChange={(e) => MONTH.test(e.target.value) && go({ preset: "month", date: e.target.value })} />
+            <DatePicker
+              mode="month"
+              value={r.anchor}
+              max={today.slice(0, 7)}
+              label={label}
+              ariaLabel={label}
+              onConfirm={(ym) => MONTH.test(ym) && go({ preset: "month", date: ym })}
+            />
           ) : r.preset === "week" ? (
-            <input type="date" value={r.range.from} max={today} aria-label={label}
-              onChange={(e) => okDate(e.target.value) && go({ preset: "week", date: monday(e.target.value) })} />
-          ) : r.preset === "custom" ? null : (
-            <input type="date" value={r.anchor} max={today} aria-label={label}
-              onChange={(e) => {
-                const d = e.target.value;
-                if (!okDate(d)) return;
-                go(d >= today ? { preset: r.preset } : { preset: r.preset, date: d });
-              }} />
+            <DatePicker
+              mode="date"
+              value={r.range.from}
+              max={today}
+              label={label}
+              ariaLabel={label}
+              onConfirm={(d) => okDate(d) && go({ preset: "week", date: monday(d) })}
+            />
+          ) : r.preset === "custom" ? (
+            <span className="range-label">{label}</span>
+          ) : (
+            <DatePicker
+              mode="date"
+              value={r.anchor}
+              max={today}
+              label={label}
+              ariaLabel={label}
+              onConfirm={(d) => okDate(d) && go(d >= today ? { preset: r.preset } : { preset: r.preset, date: d })}
+            />
           )}
-          <span className="range-label">{label}</span>
           <button className="btn" disabled={nextDisabled} onClick={() => step(1)} aria-label={t("summaries.next_aria")}>
             ▶
           </button>
@@ -196,12 +212,12 @@ export default function SummariesPage() {
         <div className="custom-range">
           <label>
             <span className="muted">{t("summaries.date_range.from")} </span>
-            <input
-              type="date"
+            <DatePicker
+              mode="date"
               value={draft.from}
               max={fromMax}
-              onChange={(e) => {
-                const f = e.target.value;
+              ariaLabel={t("summaries.date_range.from")}
+              onConfirm={(f) => {
                 setDraft((d) => {
                   if (!okDate(f)) return { ...d, from: f };
                   const minT = addDays(f, 1);
@@ -216,7 +232,14 @@ export default function SummariesPage() {
           </label>
           <label>
             <span className="muted">{t("summaries.date_range.to")} </span>
-            <input type="date" value={draft.to} min={toMin} max={toMax} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
+            <DatePicker
+              mode="date"
+              value={draft.to}
+              min={toMin}
+              max={toMax}
+              ariaLabel={t("summaries.date_range.to")}
+              onConfirm={(to) => setDraft((d) => ({ ...d, to }))}
+            />
           </label>
           <button className="btn primary" disabled={!draftOk} onClick={() => go({ preset: "custom", from: draft.from, to: draft.to })}>
             {t("summaries.date_range.apply")}
