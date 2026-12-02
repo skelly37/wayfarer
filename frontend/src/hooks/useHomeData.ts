@@ -8,7 +8,7 @@ import { addDays } from "../utils/format";
 import { useApi } from "./useApi";
 
 export function useHomeData(date: string) {
-  const { goalOn } = useSettings();
+  const { goalOn, weightGoalOn } = useSettings();
   const summary = useApi<DailySummary>(
     (force) => getJson(`/api/v1/dailySummary/${date}`, { refresh: force ? "true" : undefined }),
     [date],
@@ -23,6 +23,7 @@ export function useHomeData(date: string) {
   );
 
   const goal = useCallback((key: GoalKey) => goalOn(key, date), [goalOn, date]);
+  const weightGoal = useCallback(() => weightGoalOn(date), [weightGoalOn, date]);
   const loading = summary.loading || acts.loading || weight.loading;
 
   const data: HomeTileData = {
@@ -32,6 +33,7 @@ export function useHomeData(date: string) {
     activities: acts.data?.items ?? [],
     weight: weight.data?.points ?? [],
     goal,
+    weightGoal,
     loading,
   };
   const reload = () => {

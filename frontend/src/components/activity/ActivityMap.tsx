@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import { t } from "../../i18n";
 import type { Prefs } from "../../utils/format";
 import { fmtElevationM } from "../../utils/format";
@@ -10,6 +11,9 @@ import { downsample, zoneIndex } from "./helpers";
 
 type LayerKind = "hybrid" | "topo" | "satellite";
 type ColorBy = "hr" | "elev";
+
+const TOPO_MAX_ZOOM = 17;
+const DEFAULT_MAX_ZOOM = 18;
 
 function elevColor(alt: number, min: number, max: number): string {
   const ratio = max > min ? (alt - min) / (max - min) : 0.5;
@@ -27,9 +31,79 @@ interface Props {
   prefs: Prefs;
 }
 
+function MapController({
+  layer,
+  mapRef,
+  savedMaxZoomRef,
+  savedZoomRef,
+  prevLayerRef,
+}: {
+  layer: LayerKind;
+  mapRef: MutableRefObject<L.Map | null>;
+  savedMaxZoomRef: MutableRefObject<number>;
+  savedZoomRef: MutableRefObject<number | null>;
+  prevLayerRef: MutableRefObject<LayerKind>;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    mapRef.current = map;
+    const el = map.getContainer();
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      mapRef.current = null;
+    };
+  }, [map, mapRef]);
+
+  useEffect(() => {
+    const onZoomEnd = () => {
+      if (layer === "topo" && map.getZoom() < TOPO_MAX_ZOOM) {
+        savedZoomRef.current = null;
+      }
+    };
+    map.on("zoomend", onZoomEnd);
+    return () => {
+      map.off("zoomend", onZoomEnd);
+    };
+  }, [map, layer, savedZoomRef]);
+
+  useEffect(() => {
+    if (prevLayerRef.current === "topo" && layer !== "topo") {
+      map.setMaxZoom(savedMaxZoomRef.current);
+      if (savedZoomRef.current != null) {
+        map.setZoom(savedZoomRef.current, { animate: false });
+        savedZoomRef.current = null;
+      }
+    }
+    prevLayerRef.current = layer;
+  }, [layer, map, savedMaxZoomRef, savedZoomRef, prevLayerRef]);
+
+  return null;
+}
+
 export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover, prefs }: Props) {
   const [layer, setLayer] = useState<LayerKind>("hybrid");
   const [colorBy, setColorBy] = useState<ColorBy>("hr");
+  const mapRef = useRef<L.Map | null>(null);
+  const savedMaxZoomRef = useRef<number>(DEFAULT_MAX_ZOOM);
+  const savedZoomRef = useRef<number | null>(null);
+  const prevLayerRef = useRef<LayerKind>(layer);
+
+  const handleLayerChange = (next: LayerKind) => {
+    if (next === layer) return;
+    if (next === "topo" && mapRef.current) {
+      const m = mapRef.current;
+      savedMaxZoomRef.current = m.getMaxZoom() || DEFAULT_MAX_ZOOM;
+      if (m.getZoom() > TOPO_MAX_ZOOM) {
+        savedZoomRef.current = m.getZoom();
+        m.setZoom(TOPO_MAX_ZOOM, { animate: false });
+      }
+      m.setMaxZoom(TOPO_MAX_ZOOM);
+    }
+    setLayer(next);
+  };
 
   const gpsPts = useMemo(
     () =>
@@ -84,11 +158,11 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
   const hoverPt = hoverIdx != null && pts[hoverIdx] ? pts[hoverIdx] : null;
 
   return (
-    <section className="act-card">
+    <section className="act-card act-map-card">
       <div className="act-map-bar">
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {(["hybrid", "topo", "satellite"] as LayerKind[]).map((k) => (
-            <button key={k} className={`btn${layer === k ? " primary" : ""}`} onClick={() => setLayer(k)}>
+            <button key={k} className={`btn${layer === k ? " primary" : ""}`} onClick={() => handleLayerChange(k)}>
               {t(`activity.map.layers.${k}`)}
             </button>
           ))}
@@ -106,17 +180,34 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
 
       <div className="act-map-wrap">
         <MapContainer bounds={bounds} boundsOptions={{ padding: [20, 20] }} style={{ height: "100%", width: "100%" }}>
+          <MapController
+            layer={layer}
+            mapRef={mapRef}
+            savedMaxZoomRef={savedMaxZoomRef}
+            savedZoomRef={savedZoomRef}
+            prevLayerRef={prevLayerRef}
+          />
           {layer === "topo" ? (
-            <TileLayer url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png" attribution="OpenTopoMap" />
+            <TileLayer
+              key="topo"
+              url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+              attribution="OpenTopoMap"
+              maxZoom={TOPO_MAX_ZOOM}
+              maxNativeZoom={TOPO_MAX_ZOOM}
+            />
           ) : (
             <>
               <TileLayer
+                key="esri-imagery"
                 url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                 attribution="Esri"
+                maxZoom={DEFAULT_MAX_ZOOM}
               />
               {layer === "hybrid" && (
                 <TileLayer
+                  key="esri-ref"
                   url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                  maxZoom={DEFAULT_MAX_ZOOM}
                 />
               )}
             </>

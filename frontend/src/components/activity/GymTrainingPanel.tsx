@@ -15,7 +15,7 @@ import type {
 import { t } from "../../i18n";
 import type { Prefs } from "../../utils/format";
 import { fmtDate, fmtTime, fmtWeightKg, todayIso } from "../../utils/format";
-import { timeOf, zonedToUtcIso } from "./helpers";
+import { isStrengthTraining, timeOf, zonedToUtcIso } from "./helpers";
 
 interface RowDraft {
   exerciseNameId: number;
@@ -120,7 +120,7 @@ export function GymTrainingPanel({
         const used = new Set(linked.items.map((it) => it.googleActivityId).filter((v): v is string => !!v));
         setGoogleOpts(
           (sum.exercises ?? [])
-            .filter((ex: GoogleExerciseSummary) => !ex.exerciseMetadata?.hasGps && !used.has(ex.id))
+            .filter((ex: GoogleExerciseSummary) => isStrengthTraining(ex) && !ex.exerciseMetadata?.hasGps && !used.has(ex.id))
             .map((ex: GoogleExerciseSummary) => ({
               id: ex.id,
               label: `${ex.displayName || ex.exerciseType} (${fmtTime(ex.interval.startTime, prefs)})`,

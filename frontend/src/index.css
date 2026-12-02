@@ -23,12 +23,15 @@ body { margin: 0; }
 .profile { position: relative; min-width: 200px; display: flex; justify-content: flex-end; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); overflow: hidden; padding: 0; color: inherit; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.profile-menu { position: absolute; top: 44px; right: 0; background: Canvas; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; min-width: 160px; overflow: hidden; box-shadow: 0 4px 16px #0003; }
+.profile-menu { position: absolute; top: 44px; right: 0; background: Canvas; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; min-width: 210px; overflow: hidden; box-shadow: 0 4px 16px #0003; }
+.profile-menu-header { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.profile-menu-welcome { font-weight: 600; font-size: .9rem; }
+.profile-menu-email { font-size: .78rem; color: var(--muted); word-break: break-all; }
 .profile-menu button { text-align: left; padding: 10px 14px; background: none; border: 0; color: inherit; }
 .profile-menu button:hover { background: var(--card); }
 .page { padding: 16px; max-width: 1280px; margin: 0 auto; }
 .muted { color: var(--muted); }
-.btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; font: inherit; }
+.btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; font: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .btn:hover:not(:disabled) { background: #8883; }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }

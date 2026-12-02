@@ -12,6 +12,8 @@
       "edit_training": "Edit Training",
       "pair_training": "Pair Existing Training",
       "pair_google": "Pair with Google Activity",
+      "export_tcx": "Export TCX",
+      "export_json": "Export JSON",
       "refresh": "Refresh",
       "manual_source": "Manual entry"
     },
@@ -44,7 +46,6 @@
       "avg_line_label": "Avg BPM",
       "time_in_zones": "Time in each zone",
       "zones": {
-        "below": "Below zones",
         "light": "Light",
         "moderate": "Moderate",
         "vigorous": "Vigorous",
@@ -102,7 +103,7 @@
       "title_existing": "Pair existing training",
       "title_google": "Pair with Google activity",
       "none_existing": "No standalone trainings on that day.",
-      "none_google": "No Google activities on that day.",
+      "none_google": "No Strength Training activities on that day.",
       "error": "Pairing failed."
     },
     "map": {

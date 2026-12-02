@@ -63,6 +63,12 @@ export function Navbar() {
           </button>
           {open && (
             <div className="profile-menu">
+              {(name || user?.email) && (
+                <div className="profile-menu-header">
+                  {name && <span className="profile-menu-welcome">{t("nav.profile_menu.welcome", { name })}</span>}
+                  {user?.email && <span className="profile-menu-email">{user.email}</span>}
+                </div>
+              )}
               <button
                 onClick={() => {
                   setOpen(false);

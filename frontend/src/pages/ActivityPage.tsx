@@ -6,8 +6,6 @@ import type {
   DailySummary,
   ExerciseName,
   GoogleExerciseSummary,
-  TrackPoint,
-  Training,
   TrainingListItem,
   TrainingType,
 } from "../api/types";
@@ -15,12 +13,12 @@ import { ElevationSection, HeartRateSection } from "../components/activity/Activ
 import { ActivityMap } from "../components/activity/ActivityMap";
 import { GymTrainingPanel } from "../components/activity/GymTrainingPanel";
 import "../components/activity/activity.css";
-import { activeSeconds, buildZones, elevStats, fmtHms, fmtMinSec, timeOf, toPts, zonedToUtcIso } from "../components/activity/helpers";
+import { activeSeconds, buildZones, elevStats, fmtHms, fmtMinSec, isStrengthTraining, timeOf, toPts, zonedToUtcIso } from "../components/activity/helpers";
 import { Modal } from "../components/Modal";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
 import { useSettings } from "../settings/SettingsContext";
-import { dayOf, fmtDate, fmtDistanceMm, fmtNumber, fmtTime, fmtTimeSec, todayIso } from "../utils/format";
+import { dayOf, fmtAvg, fmtDate, fmtDistanceMm, fmtNumber, fmtTime, fmtTimeSec, todayIso } from "../utils/format";
 
 const EMPTY_TYPES: TrainingType[] = [];
 const EMPTY_EXS: ExerciseName[] = [];
@@ -69,48 +67,39 @@ export default function ActivityPage() {
         : getJson<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(id!)}`, { refresh: force ? "true" : undefined }),
     [id, isNew],
   );
-  const trackApi = useApi<{ points: TrackPoint[] }>(
-    (force) =>
-      isNew
-        ? Promise.resolve({ points: [] })
-        : getJson<{ points: TrackPoint[] }>(`/api/v1/activities/${encodeURIComponent(id!)}/track`, { refresh: force ? "true" : undefined }),
-    [id, isNew],
-  );
   const typesApi = useApi(() => getJson<{ items: TrainingType[] }>("/api/v1/gymDictionaries/types"), []);
   const exsApi = useApi(() => getJson<{ items: ExerciseName[] }>("/api/v1/gymDictionaries/exercises"), []);
 
   const detail = detailApi.data;
   const actDay = detail ? dayOf(detail.startTime, prefs.timezone) : null;
-  const summaryApi = useApi<DailySummary | null>(
-    (force) =>
-      actDay && detail?.google
-        ? getJson<DailySummary>(`/api/v1/dailySummary/${actDay}`, { refresh: force ? "true" : undefined })
-        : Promise.resolve(null),
-    [actDay, !!detail?.google],
-  );
 
-  const pts = useMemo(() => toPts(trackApi.data?.points ?? []), [trackApi.data]);
+  const pts = useMemo(() => toPts(detail?.track ?? []), [detail?.track]);
   const hrIsTcx = useMemo(() => pts.some((p) => p.hr > 0), [pts]);
   const hrPts = useMemo(() => {
     if (hrIsTcx) return pts;
-    const gEx = detail?.google;
-    const readings = summaryApi.data?.heartRate?.readings;
-    if (!gEx || !readings?.length) return pts;
-    const sMs = new Date(gEx.interval.startTime).getTime();
-    const eMs = new Date(gEx.interval.endTime).getTime();
+    const readings = detail?.heartRate?.readings ?? [];
+    if (!detail?.google || !readings.length) return [];
     return readings
-      .filter((r) => new Date(r.end).getTime() >= sMs && new Date(r.start).getTime() <= eMs && r.average > 0)
-      .map((r) => ({
-        time: r.start,
-        latitude: 0,
-        longitude: 0,
-        altitude: 0,
-        hr: Math.round(r.average),
-        ms: new Date(r.start).getTime(),
-      }));
-  }, [hrIsTcx, pts, detail?.google, summaryApi.data]);
-  const zones = useMemo(() => buildZones(summaryApi.data?.heartRate?.zones), [summaryApi.data]);
-  const elStats = useMemo(() => elevStats(pts, detail?.google?.metricsSummary.elevationGainMillimeters), [pts, detail?.google]);
+      .filter((r) => r.average > 0)
+      .map((r) => {
+        const sMs = new Date(r.start).getTime();
+        const eMs = new Date(r.end).getTime();
+        const dur = (eMs - sMs) / 1000;
+        return {
+          time: r.start,
+          latitude: 0,
+          longitude: 0,
+          altitude: 0,
+          hr: r.average,
+          minHr: r.min || r.average,
+          maxHr: r.max || r.average,
+          ms: sMs,
+          durSec: isFinite(dur) && dur > 0 ? dur : 60,
+        };
+      });
+  }, [hrIsTcx, pts, detail?.google, detail?.heartRate]);
+  const zones = useMemo(() => buildZones(detail?.heartRate?.zones), [detail?.heartRate?.zones]);
+  const elStats = useMemo(() => elevStats(pts, detail?.google?.metricsSummary?.elevationGainMillimeters), [pts, detail?.google]);
 
   if (!isNew && detailApi.loading && !detail) {
     return <p className="muted">{t("activity.loading")}</p>;
@@ -160,14 +149,14 @@ export default function ActivityPage() {
 
   const g = detail.google;
   const tr = detail.training;
-  const hasGps = !!g?.exerciseMetadata.hasGps && pts.some((p) => p.latitude !== 0 || p.longitude !== 0);
+  const hasGps = !!g?.exerciseMetadata?.hasGps && pts.some((p) => p.latitude !== 0 || p.longitude !== 0);
   const showTraining = !!tr || addingToGoogle;
   const isVariantA = !!g && hasGps && !showTraining;
   const isVariantB = !!g && showTraining;
   const isVariantD = !g && !!tr;
 
   const times = g ? activeSeconds(g) : null;
-  const distMm = g?.metricsSummary.distanceMillimeters ?? null;
+  const distMm = g?.metricsSummary?.distanceMillimeters ?? null;
   const paceSec = distMm && distMm > 0 && times && times.active > 0
     ? times.active / (prefs.units === "metric" ? distMm / 1e6 : distMm / 1609344)
     : null;
@@ -197,7 +186,7 @@ export default function ActivityPage() {
     const usedIds = new Set(linked.items.map((it) => it.googleActivityId).filter((v): v is string => !!v));
     setPairOptions(
       (sum.exercises ?? [])
-        .filter((ex: GoogleExerciseSummary) => !ex.exerciseMetadata?.hasGps && !usedIds.has(ex.id))
+        .filter((ex: GoogleExerciseSummary) => isStrengthTraining(ex) && !ex.exerciseMetadata?.hasGps && !usedIds.has(ex.id))
         .map((ex: GoogleExerciseSummary) => ({
           id: ex.id,
           label: `${ex.displayName || ex.exerciseType} (${fmtTime(ex.interval.startTime, prefs)})`,
@@ -240,8 +229,6 @@ export default function ActivityPage() {
 
   const refreshAll = () => {
     detailApi.reload();
-    trackApi.reload();
-    summaryApi.reload();
   };
 
   return (
@@ -269,6 +256,16 @@ export default function ActivityPage() {
           {isVariantD && (
             <button className="btn" onClick={openPairGoogle}>🔗 {t("activity.header.pair_google")}</button>
           )}
+          {g && hasGps && (
+            <>
+              <a className="btn" href={`/api/v1/activities/${encodeURIComponent(detail.id)}/tcx?download=true`} download>
+                ⬇ {t("activity.header.export_tcx")}
+              </a>
+              <a className="btn" href={`/api/v1/activities/${encodeURIComponent(detail.id)}/track?download=true`} download>
+                ⬇ {t("activity.header.export_json")}
+              </a>
+            </>
+          )}
           {g && (
             <button className="btn" onClick={refreshAll}>↻ {t("activity.header.refresh")}</button>
           )}
@@ -276,7 +273,7 @@ export default function ActivityPage() {
       </header>
 
       {g && (
-        <div className={`act-top${!isVariantB && distMm == null && g.metricsSummary.steps == null ? " wide" : ""}`}>
+        <div className={`act-top${!isVariantB && distMm == null && g.metricsSummary?.steps == null ? " wide" : ""}`}>
           <section className="act-card">
             <h2>{t("activity.time.title")}</h2>
             <div className="act-kv">
@@ -305,6 +302,8 @@ export default function ActivityPage() {
             <HeartRateSection
               pts={hrPts}
               zones={zones}
+              hrMin={detail.heartRate?.min || null}
+              hrMax={detail.heartRate?.max || null}
               hlZone={hlZone}
               onZoneHover={setHlZone}
               hoverIdx={hrIsTcx ? hoverIdx : null}
@@ -312,14 +311,14 @@ export default function ActivityPage() {
               prefs={prefs}
             />
           ) : (
-            (distMm != null || g.metricsSummary.steps != null) && (
+            (distMm != null || g.metricsSummary?.steps != null) && (
               <section className="act-card">
                 <h2>{t("activity.distance.title")}</h2>
                 <div className="act-kv">
                   <div><div className="k">{t("activity.distance.distance")}</div><div className="v">{fmtDistanceMm(distMm, prefs)}</div></div>
-                  <div><div className="k">{t("activity.distance.steps_total")}</div><div className="v">{g.metricsSummary.steps ? fmtNumber(Number(g.metricsSummary.steps), prefs, 0) : "—"}</div></div>
+                  <div><div className="k">{t("activity.distance.steps_total")}</div><div className="v">{g.metricsSummary?.steps ? fmtNumber(Number(g.metricsSummary.steps), prefs, 0) : "—"}</div></div>
                   <div><div className="k">{t(prefs.units === "metric" ? "activity.distance.pace_km" : "activity.distance.pace_mi")}</div><div className="v">{paceSec != null ? fmtMinSec(paceSec) : "—"}</div></div>
-                  <div><div className="k">{t(prefs.units === "metric" ? "activity.distance.speed_km" : "activity.distance.speed_mi")}</div><div className="v">{speedVal != null ? fmtNumber(speedVal, prefs, 1) : "—"}</div></div>
+                  <div><div className="k">{t(prefs.units === "metric" ? "activity.distance.speed_km" : "activity.distance.speed_mi")}</div><div className="v">{speedVal != null ? fmtAvg(speedVal, prefs) : "—"}</div></div>
                 </div>
               </section>
             )
@@ -365,13 +364,15 @@ export default function ActivityPage() {
             <HeartRateSection
               pts={hrPts}
               zones={zones}
+              hrMin={detail.heartRate?.min || null}
+              hrMax={detail.heartRate?.max || null}
               hlZone={hlZone}
               onZoneHover={setHlZone}
               hoverIdx={hrIsTcx ? hoverIdx : null}
               onHover={hrIsTcx ? setHoverIdx : () => {}}
               prefs={prefs}
             />
-            {hasGps && <ElevationSection pts={pts} googleGainMm={g.metricsSummary.elevationGainMillimeters} hoverIdx={hoverIdx} onHover={setHoverIdx} prefs={prefs} />}
+            {hasGps && <ElevationSection pts={pts} googleGainMm={g.metricsSummary?.elevationGainMillimeters} hoverIdx={hoverIdx} onHover={setHoverIdx} prefs={prefs} />}
           </div>
         )}
       </div>

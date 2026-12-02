@@ -13,6 +13,7 @@
     "minMax": "Min: {min} – Max: {max} bpm",
     "zonesTitle": "Time in each zone",
     "zoneCol": "Zone",
+    "rangeCol": "Range",
     "timeCol": "Time",
     "pctCol": "%",
     "range": "Range",

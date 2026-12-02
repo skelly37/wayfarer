@@ -50,17 +50,47 @@ export function fmtDuration(sec: number | null | undefined): string {
 export const fmtNumber = (n: number | null | undefined, p: Prefs, digits = 0): string =>
   n == null || !isFinite(n) ? "—" : new Intl.NumberFormat(p.locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
 
+/** Format an average with up to `maxDigits` decimal places (default 2), omitting trailing zeros. */
+export const fmtAvg = (n: number | null | undefined, p: Prefs, maxDigits = 2): string =>
+  n == null || !isFinite(n) ? "—" : new Intl.NumberFormat(p.locale, { minimumFractionDigits: 0, maximumFractionDigits: maxDigits }).format(n);
+
 /** millimeters -> "8.74 km" / "5.43 mi" */
 export function fmtDistanceMm(mm: number | null | undefined, p: Prefs, digits = 2): string {
-  if (mm == null) return "—";
+  if (mm == null || !isFinite(mm)) return "—";
   return p.units === "metric" ? `${fmtNumber(mm / 1e6, p, digits)} km` : `${fmtNumber(mm / 1609344, p, digits)} mi`;
+}
+/** millimeters -> "8.74 km" / "5.43 mi" (up to 2 decimal places) */
+export function fmtDistanceAvgMm(mm: number | null | undefined, p: Prefs): string {
+  if (mm == null || !isFinite(mm)) return "—";
+  return p.units === "metric" ? `${fmtAvg(mm / 1e6, p, 2)} km` : `${fmtAvg(mm / 1609344, p, 2)} mi`;
 }
 /** meters (elevation) */
 export function fmtElevationM(m: number | null | undefined, p: Prefs): string {
-  if (m == null) return "—";
+  if (m == null || !isFinite(m)) return "—";
   return p.units === "metric" ? `${fmtNumber(m, p, 0)} m` : `${fmtNumber(m * 3.28084, p, 0)} ft`;
 }
 export function fmtWeightKg(kg: number | null | undefined, p: Prefs, digits = 1): string {
-  if (kg == null) return "—";
+  if (kg == null || !isFinite(kg)) return "—";
   return p.units === "metric" ? `${fmtNumber(kg, p, digits)} kg` : `${fmtNumber(kg * 2.20462, p, digits)} lb`;
+}
+export function fmtWeightAvgKg(kg: number | null | undefined, p: Prefs): string {
+  if (kg == null || !isFinite(kg)) return "—";
+  return p.units === "metric" ? `${fmtAvg(kg, p, 2)} kg` : `${fmtAvg(kg * 2.20462, p, 2)} lb`;
+}
+
+/** offset (ms) of tz at a given instant: local-wall-clock-as-UTC minus real UTC */
+function tzOffsetMs(at: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(new Date(at));
+  const g = (ty: string) => Number(parts.find((p) => p.type === ty)?.value);
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - Math.floor(at / 1000) * 1000;
+}
+
+/** "YYYY-MM-DD" + "HH:MM" in tz -> ISO UTC */
+export function zonedToUtcIso(day: string, time: string, tz: string): string {
+  const guess = Date.parse(`${day}T${time}:00Z`);
+  let r = guess - tzOffsetMs(guess, tz);
+  r = guess - tzOffsetMs(r, tz);
+  return new Date(r).toISOString();
 }

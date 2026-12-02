@@ -28,6 +28,9 @@
       "distance": "Daily Distance",
       "sleep": "Sleep Duration",
       "weight": "Target Weight",
+      "min_target": "Min target",
+      "max_target": "Max target",
+      "invalid_range": "Min target must be less than or equal to max target.",
       "not_set": "Not set",
       "hours": "Hours",
       "minutes": "Minutes"

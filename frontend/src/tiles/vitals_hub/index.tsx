@@ -1,7 +1,18 @@
 import { t } from "../../i18n";
-import { fmtNumber } from "../../utils/format";
+import { fmtAvg } from "../../utils/format";
 import { Delta, Empty, Shell, mean, present, usePrefs } from "../_shared/common";
 import type { TileDefinition, TileProps } from "../types";
+
+function VitalValue({ val, unit }: { val: number | null | undefined; unit: string }) {
+  const p = usePrefs();
+  const ok = present(val) && val > 0;
+  return (
+    <span className="n">
+      {ok ? fmtAvg(val, p, 2) : "—"}
+      {ok && <span className="u">{unit}</span>}
+    </span>
+  );
+}
 
 function Tile({ size, data }: TileProps) {
   const p = usePrefs();
@@ -18,28 +29,33 @@ function Tile({ size, data }: TileProps) {
       <Shell title={title} size={size}>
         <div className={`tl-vitals ${layoutCls}`}>
           <div className="tl-vital">
-            <span className="tl-sub">{t("tiles.vitals_hub.hrv")}</span>
-            <span className="n">
-              {v.heartRateVariability ? fmtNumber(v.heartRateVariability, p, 0) : "—"}
-              {v.heartRateVariability ? <span className="u">{t("tiles.vitals_hub.hrv_unit")}</span> : null}
-            </span>
+            <div className="tl-vital-meta">
+              <span className="tl-sub">{t("tiles.vitals_hub.hrv")}</span>
+            </div>
+            <div className="tl-vital-val">
+              <VitalValue val={v.heartRateVariability} unit={t("tiles.vitals_hub.hrv_unit")} />
+            </div>
           </div>
           <div className="tl-vital">
-            <span className="tl-sub">{t("tiles.vitals_hub.spo2")}</span>
-            <span className="n">
-              {v.avgSaturation ? fmtNumber(v.avgSaturation, p, 1) : "—"}
-              {v.avgSaturation ? <span className="u">{t("tiles.vitals_hub.spo2_unit")}</span> : null}
-            </span>
-            {v.minSaturation && v.maxSaturation ? (
-              <span className="tl-sub">{t("tiles.vitals_hub.spo2_range", { min: fmtNumber(v.minSaturation, p, 0), max: fmtNumber(v.maxSaturation, p, 0) })}</span>
-            ) : null}
+            <div className="tl-vital-meta">
+              <span className="tl-sub">{t("tiles.vitals_hub.spo2")}</span>
+              {size !== "2x1" && v.minSaturation > 0 && v.maxSaturation > 0 && (
+                <span className="tl-sub">
+                  {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(v.minSaturation, p, 2), max: fmtAvg(v.maxSaturation, p, 2) })}
+                </span>
+              )}
+            </div>
+            <div className="tl-vital-val">
+              <VitalValue val={v.avgSaturation} unit={t("tiles.vitals_hub.spo2_unit")} />
+            </div>
           </div>
           <div className="tl-vital">
-            <span className="tl-sub">{t("tiles.vitals_hub.br")}</span>
-            <span className="n">
-              {v.breathsPerMinute ? fmtNumber(v.breathsPerMinute, p, 0) : "—"}
-              {v.breathsPerMinute ? <span className="u">{t("tiles.vitals_hub.br_unit")}</span> : null}
-            </span>
+            <div className="tl-vital-meta">
+              <span className="tl-sub">{t("tiles.vitals_hub.br")}</span>
+            </div>
+            <div className="tl-vital-val">
+              <VitalValue val={v.breathsPerMinute} unit={t("tiles.vitals_hub.br_unit")} />
+            </div>
           </div>
         </div>
       </Shell>
@@ -50,8 +66,10 @@ function Tile({ size, data }: TileProps) {
   const prevHrv = mean(data.prevDays.map((d) => d.vitals?.hrv).filter(present));
   const spo2 = mean(data.days.map((d) => d.vitals?.spo2Avg).filter(present));
   const prevSpo2 = mean(data.prevDays.map((d) => d.vitals?.spo2Avg).filter(present));
-  const spo2Min = mean(data.days.map((d) => d.vitals?.spo2Min).filter(present));
-  const spo2Max = mean(data.days.map((d) => d.vitals?.spo2Max).filter(present));
+  const spo2Mins = data.days.map((d) => d.vitals?.spo2Min).filter(present).filter((x) => x > 0);
+  const spo2Maxs = data.days.map((d) => d.vitals?.spo2Max).filter(present).filter((x) => x > 0);
+  const spo2Min = spo2Mins.length ? Math.min(...spo2Mins) : null;
+  const spo2Max = spo2Maxs.length ? Math.max(...spo2Maxs) : null;
   const br = mean(data.days.map((d) => d.vitals?.breathsPerMinute).filter(present));
   const prevBr = mean(data.prevDays.map((d) => d.vitals?.breathsPerMinute).filter(present));
 
@@ -63,22 +81,36 @@ function Tile({ size, data }: TileProps) {
     <Shell title={title} size={size}>
       <div className={`tl-vitals ${layoutCls}`}>
         <div className="tl-vital">
-          <span className="tl-sub">{t("tiles.vitals_hub.hrv")}</span>
-          <span className="n">{fmtNumber(hrv, p, 0)}<span className="u">{t("tiles.vitals_hub.hrv_unit")}</span></span>
-          <Delta cur={hrv} prev={prevHrv} />
+          <div className="tl-vital-meta">
+            <span className="tl-sub">{t("tiles.vitals_hub.hrv")}</span>
+            <Delta cur={hrv} prev={prevHrv} />
+          </div>
+          <div className="tl-vital-val">
+            <VitalValue val={hrv} unit={t("tiles.vitals_hub.hrv_unit")} />
+          </div>
         </div>
         <div className="tl-vital">
-          <span className="tl-sub">{t("tiles.vitals_hub.spo2")}</span>
-          <span className="n">{fmtNumber(spo2, p, 1)}<span className="u">{t("tiles.vitals_hub.spo2_unit")}</span></span>
-          {spo2Min != null && spo2Max != null && (
-            <span className="tl-sub">{t("tiles.vitals_hub.spo2_range", { min: fmtNumber(spo2Min, p, 0), max: fmtNumber(spo2Max, p, 0) })}</span>
-          )}
-          <Delta cur={spo2} prev={prevSpo2} />
+          <div className="tl-vital-meta">
+            <span className="tl-sub">{t("tiles.vitals_hub.spo2")}</span>
+            {size !== "2x1" && spo2Min != null && spo2Max != null && (
+              <span className="tl-sub">
+                {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(spo2Min, p, 2), max: fmtAvg(spo2Max, p, 2) })}
+              </span>
+            )}
+            <Delta cur={spo2} prev={prevSpo2} />
+          </div>
+          <div className="tl-vital-val">
+            <VitalValue val={spo2} unit={t("tiles.vitals_hub.spo2_unit")} />
+          </div>
         </div>
         <div className="tl-vital">
-          <span className="tl-sub">{t("tiles.vitals_hub.br")}</span>
-          <span className="n">{fmtNumber(br, p, 1)}<span className="u">{t("tiles.vitals_hub.br_unit")}</span></span>
-          <Delta cur={br} prev={prevBr} />
+          <div className="tl-vital-meta">
+            <span className="tl-sub">{t("tiles.vitals_hub.br")}</span>
+            <Delta cur={br} prev={prevBr} />
+          </div>
+          <div className="tl-vital-val">
+            <VitalValue val={br} unit={t("tiles.vitals_hub.br_unit")} />
+          </div>
         </div>
       </div>
     </Shell>
