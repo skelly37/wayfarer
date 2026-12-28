@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import type { SleepStage } from "../../api/types";
 import { t } from "../../i18n";
+import { chartHoverIndex } from "../../utils/charts";
 import { fmtAvg, fmtDate, fmtDuration, fmtTime } from "../../utils/format";
 import type { Prefs } from "../../utils/format";
 import { HR_COLOR } from "../../utils/heartRate";
@@ -119,6 +120,7 @@ function stageAtTs(segs: HypnSeg[], ts: number): HypnSeg | null {
 
 function Hypnogram({
   stages,
+  segs: segsProp,
   startMs: domainStart,
   endMs: domainEnd,
   highlight,
@@ -126,7 +128,8 @@ function Hypnogram({
   onHoverChange,
   compact,
 }: {
-  stages: SleepStage[];
+  stages?: SleepStage[];
+  segs?: HypnSeg[];
   startMs?: number;
   endMs?: number;
   highlight?: StageKey | null;
@@ -136,7 +139,7 @@ function Hypnogram({
 }) {
   const p = usePrefs();
   const plotRef = useRef<HTMLDivElement>(null);
-  const segs = useMemo(() => toHypnSegs(stages), [stages]);
+  const segs = useMemo(() => (segsProp ? segsProp : toHypnSegs(stages ?? [])), [segsProp, stages]);
   if (!segs.length) return <Empty />;
 
   const startMs = domainStart ?? segs[0].startMs;
@@ -192,7 +195,7 @@ function Hypnogram({
             const prev = segs[i - 1];
             const prevR = rowIdx(prev.stage);
             const curR = rowIdx(seg.stage);
-            if (prevR === curR) return null;
+            if (prevR === curR || seg.startMs - prev.endMs > 60_000) return null;
             const xPct = Math.max(0, Math.min(100, ((seg.startMs - startMs) / span) * 100));
             const y1 = Math.min(prevR, curR) * 25 + 12.5;
             const y2 = Math.max(prevR, curR) * 25 + 12.5;
@@ -335,7 +338,7 @@ function Tile({ size, data, onOpen }: TileProps) {
           <strong style={{ fontSize: 20, color: "CanvasText" }}>{fmtDuration(totalSec)}</strong>
           <span>
             {rangeStr}
-            {pct != null && <span className={` ${goalCls}`}> • {pct}%</span>}
+            {pct != null && <span className={goalCls || undefined}> • {pct}%</span>}
           </span>
         </div>
         <div className="tl-chart">
@@ -387,13 +390,14 @@ function Tile({ size, data, onOpen }: TileProps) {
     return g != null && durOf(d.sleep!) / 60 >= g;
   }).length;
   const metCls = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
+  const metDaysCls = goalDays.length ? (met === slDays.length ? "goal-met" : met === 0 ? "goal-missed" : undefined) : undefined;
 
   if (size === "1x1") {
     return (
       <Shell title={title} size={size} onClick={onOpen}>
         <div className={`tl-big ${metCls}`}>{t("tiles_sleep.avgShort", { value: fmtDuration(avgSec) })}</div>
         <Delta cur={avgSec} prev={prevAvgSec} />
-        <div className={`tl-sub ${met === slDays.length ? "goal-met" : met === 0 ? "goal-missed" : ""}`}>
+        <div className={`tl-sub${metDaysCls ? ` ${metDaysCls}` : ""}`}>
           {t("tiles_sleep.nights", { met, total: slDays.length })}
         </div>
       </Shell>
@@ -415,7 +419,7 @@ function Tile({ size, data, onOpen }: TileProps) {
           <div className="tl-col fixed">
             <div className={`tl-big ${metCls}`}>{t("tiles_sleep.avgShort", { value: fmtDuration(avgSec) })}</div>
             <Delta cur={avgSec} prev={prevAvgSec} />
-            <div className={`tl-sub ${met === slDays.length ? "goal-met" : met === 0 ? "goal-missed" : ""}`}>
+            <div className={`tl-sub${metDaysCls ? ` ${metDaysCls}` : ""}`}>
               {t("tiles_sleep.nights", { met, total: slDays.length })}
             </div>
           </div>
@@ -478,151 +482,159 @@ function Tile({ size, data, onOpen }: TileProps) {
   );
 }
 
-function Modal({ data }: ModalContentProps) {
+function HomeModal({ data }: { data: Extract<ModalContentProps["data"], { mode: "home" }> }) {
   const p = usePrefs();
   const [hoverStage, setHoverStage] = useState<StageKey | null>(null);
   const [hoverTs, setHoverTs] = useState<number | null>(null);
 
-  if (data.mode === "home") {
-    const sl = data.summary?.sleep;
-    if (!sl?.interval?.startTime) return <Empty />;
-    const stages = sl.stages ?? [];
-    const totals = stageTotals(stages);
-    const inBed = durSec(sl.interval.startTime, sl.interval.endTime) || totals.total;
-    const actual = totals.total ? totals.actual : inBed;
-    const goalMin = data.goal("goal_sleep");
-    const pct = goalMin ? Math.round((actual / 60 / goalMin) * 100) : null;
-    const goalCls = pct == null ? undefined : pct >= 100 ? "goal-met" : "goal-missed";
+  const sl = data.summary?.sleep;
+  const rawStages = sl?.stages;
+  const segs = useMemo(() => toHypnSegs(rawStages ?? []), [rawStages]);
+  const intStart = sl?.interval?.startTime ? new Date(sl.interval.startTime).getTime() : 0;
+  const intEnd = sl?.interval?.endTime ? new Date(sl.interval.endTime).getTime() : intStart;
+  const startMs = segs.length ? Math.min(intStart, segs[0].startMs) : intStart;
+  const endMs = segs.length ? Math.max(intEnd, segs[segs.length - 1].endMs) : intEnd;
+  const rawReadings = data.summary?.heartRate?.readings;
+  const hrPts = useMemo(
+    () =>
+      (rawReadings ?? [])
+        .map((r) => ({ ts: new Date(r.start).getTime(), avg: r.average }))
+        .filter((r) => isFinite(r.ts) && r.avg > 0 && r.ts >= startMs && r.ts <= endMs)
+        .sort((a, b) => a.ts - b.ts),
+    [rawReadings, startMs, endMs],
+  );
 
-    const segs = toHypnSegs(stages);
-    const intStart = new Date(sl.interval.startTime).getTime();
-    const intEnd = new Date(sl.interval.endTime).getTime();
-    const startMs = segs.length ? Math.min(intStart, segs[0].startMs) : intStart;
-    const endMs = segs.length ? Math.max(intEnd, segs[segs.length - 1].endMs) : intEnd;
+  if (!sl?.interval?.startTime) return <Empty />;
+  const stages = rawStages ?? [];
+  const totals = stageTotals(stages);
+  const inBed = durSec(sl.interval.startTime, sl.interval.endTime) || totals.total;
+  const actual = totals.total ? totals.actual : inBed;
+  const goalMin = data.goal("goal_sleep");
+  const pct = goalMin ? Math.round((actual / 60 / goalMin) * 100) : null;
+  const goalCls = pct == null ? undefined : pct >= 100 ? "goal-met" : "goal-missed";
+  const avgHr = mean(hrPts.map((r) => r.avg));
 
-    const hrPts = (data.summary?.heartRate?.readings ?? [])
-      .map((r) => ({ ts: new Date(r.start).getTime(), avg: r.average }))
-      .filter((r) => r.ts >= startMs && r.ts <= endMs)
-      .sort((a, b) => a.ts - b.ts);
-    const avgHr = mean(hrPts.map((r) => r.avg));
+  const nearestHr =
+    hoverTs != null && hrPts.length
+      ? hrPts.reduce((best, cur) => (Math.abs(cur.ts - hoverTs) < Math.abs(best.ts - hoverTs) ? cur : best))
+      : null;
 
-    const nearestHr =
-      hoverTs != null && hrPts.length
-        ? hrPts.reduce((best, cur) => (Math.abs(cur.ts - hoverTs) < Math.abs(best.ts - hoverTs) ? cur : best))
-        : null;
-
-    return (
-      <div className="tl-modal">
-        <div className="tl-stats">
-          <Stat label={t("tiles_sleep.start")} value={fmtTime(sl.interval.startTime, p)} />
-          <Stat label={t("tiles_sleep.stop")} value={fmtTime(sl.interval.endTime, p)} />
-          <Stat label={t("tiles_sleep.timeInBed")} value={fmtDuration(inBed)} />
-          <Stat label={t("tiles_sleep.actual")} value={fmtDuration(actual)} />
-          <Stat label={t("tiles_sleep.goalPct")} value={pct != null ? `${pct}%` : "—"} valueClassName={goalCls} />
-        </div>
-
-        <h4 className="tl-section">
-          {t("tiles_sleep.sleepingHr")} {avgHr != null ? `(${t("tiles_sleep.avgHr", { bpm: fmtAvg(avgHr, p) })})` : ""}
-        </h4>
-        <div className="tl-chart-fixed" style={{ height: 175 }}>
-          {hrPts.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={hrPts}
-                margin={{ top: 8, right: 12, left: 6, bottom: 0 }}
-                onMouseMove={(e) => {
-                  const lbl = Number((e as { activeLabel?: number | string })?.activeLabel);
-                  if (isFinite(lbl)) {
-                    setHoverTs(lbl);
-                    setHoverStage(stageAtTs(segs, lbl)?.stage ?? null);
-                  }
-                }}
-                onMouseLeave={() => {
-                  setHoverTs(null);
-                  setHoverStage(null);
-                }}
-              >
-                <CartesianGrid {...gridProps} />
-                <XAxis dataKey="ts" type="number" domain={[startMs, endMs]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), p)} minTickGap={40} />
-                <YAxis width={52} domain={["auto", "auto"]} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  labelFormatter={(v) => fmtTime(new Date(Number(v)).toISOString(), p)}
-                  formatter={(v) => [`${fmtAvg(Number(v), p)} ${t("tiles_hr.bpm")}`, t("tiles_hr.avg")]}
-                />
-                {hoverStage &&
-                  segs
-                    .filter((s) => s.stage === hoverStage)
-                    .map((s, idx) => (
-                      <ReferenceArea key={idx} x1={s.startMs} x2={s.endMs} fill={STAGE_COLOR[hoverStage]} fillOpacity={0.2} />
-                    ))}
-                {hoverTs != null && hoverTs >= startMs && hoverTs <= endMs && (
-                  <ReferenceLine x={hoverTs} stroke="currentColor" strokeOpacity={0.5} strokeDasharray="2 2" />
-                )}
-                {avgHr != null && (
-                  <ReferenceLine
-                    y={avgHr}
-                    stroke="currentColor"
-                    strokeOpacity={0.65}
-                    strokeDasharray="4 4"
-                    label={{ value: `${t("tiles_hr.avg")} ${fmtAvg(avgHr, p)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" }}
-                  />
-                )}
-                <Line type="monotone" dataKey="avg" stroke={HR_COLOR} strokeWidth={2} dot={false} isAnimationActive={false} />
-                {nearestHr && <ReferenceDot x={nearestHr.ts} y={nearestHr.avg} r={4} fill={HR_COLOR} stroke="#fff" />}
-              </LineChart>
-            </ResponsiveContainer>
-          ) : <Empty />}
-        </div>
-
-        <h4 className="tl-section">{t("tiles_sleep.hypnogram")}</h4>
-        <div className="tl-chart-fixed" style={{ height: 155 }}>
-          <Hypnogram
-            stages={stages}
-            startMs={startMs}
-            endMs={endMs}
-            highlight={hoverStage}
-            hoverTs={hoverTs}
-            onHoverChange={(ts, st) => {
-              setHoverTs(ts);
-              setHoverStage(st);
-            }}
-          />
-        </div>
-
-        <h4 className="tl-section">{t("tiles_sleep.stagesTable")}</h4>
-        <table className="tl-table">
-          <thead>
-            <tr><th>{t("tiles_sleep.stageCol")}</th><th>{t("tiles_sleep.timeCol")}</th><th>{t("tiles_sleep.pctCol")}</th></tr>
-          </thead>
-          <tbody>
-            {STAGES.map((k) => {
-              const s = totals.sec[k];
-              const pStr = totals.total > 0 ? `${fmtAvg((s / totals.total) * 100, p, 2)}%` : "0%";
-              return (
-                <tr
-                  key={k}
-                  className={hoverStage === k ? "hl" : undefined}
-                  onMouseEnter={() => {
-                    setHoverStage(k);
-                    setHoverTs(null);
-                  }}
-                  onMouseLeave={() => setHoverStage(null)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <td><span style={{ color: STAGE_COLOR[k] }}>●</span> {t(`tiles_sleep.stage.${k}`)}</td>
-                  <td>{fmtDuration(s)}</td>
-                  <td>{pStr}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+  return (
+    <div className="tl-modal">
+      <div className="tl-stats">
+        <Stat label={t("tiles_sleep.start")} value={fmtTime(sl.interval.startTime, p)} />
+        <Stat label={t("tiles_sleep.stop")} value={fmtTime(sl.interval.endTime, p)} />
+        <Stat label={t("tiles_sleep.timeInBed")} value={fmtDuration(inBed)} />
+        <Stat label={t("tiles_sleep.actual")} value={fmtDuration(actual)} />
+        <Stat label={t("tiles_sleep.goalPct")} value={pct != null ? `${pct}%` : "—"} valueClassName={goalCls} />
       </div>
-    );
-  }
 
-  // Summaries modal
+      <h4 className="tl-section">
+        {t("tiles_sleep.sleepingHr")} {avgHr != null ? `(${t("tiles_sleep.avgHr", { bpm: fmtAvg(avgHr, p) })})` : ""}
+      </h4>
+      <div className="tl-chart-fixed" style={{ height: 175 }}>
+        {hrPts.length ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={hrPts}
+              margin={{ top: 8, right: 12, left: 6, bottom: 0 }}
+              onMouseMove={(e) => {
+                const di = chartHoverIndex(e, hrPts.length);
+                if (di != null) {
+                  const ts = hrPts[di].ts;
+                  setHoverTs(ts);
+                  setHoverStage(stageAtTs(segs, ts)?.stage ?? null);
+                }
+              }}
+              onMouseLeave={() => {
+                setHoverTs(null);
+                setHoverStage(null);
+              }}
+            >
+              <CartesianGrid {...gridProps} />
+              <XAxis dataKey="ts" type="number" domain={[startMs, endMs]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), p)} minTickGap={40} />
+              <YAxis width={52} domain={["auto", "auto"]} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                labelFormatter={(v) => fmtTime(new Date(Number(v)).toISOString(), p)}
+                formatter={(v) => [`${fmtAvg(Number(v), p)} ${t("tiles_hr.bpm")}`, t("tiles_hr.avg")]}
+              />
+              {hoverStage &&
+                segs
+                  .filter((s) => s.stage === hoverStage)
+                  .map((s, idx) => (
+                    <ReferenceArea key={idx} x1={s.startMs} x2={s.endMs} fill={STAGE_COLOR[hoverStage]} fillOpacity={0.2} />
+                  ))}
+              {hoverTs != null && hoverTs >= startMs && hoverTs <= endMs && (
+                <ReferenceLine x={hoverTs} stroke="currentColor" strokeOpacity={0.5} strokeDasharray="2 2" />
+              )}
+              {avgHr != null && (
+                <ReferenceLine
+                  y={avgHr}
+                  stroke="currentColor"
+                  strokeOpacity={0.65}
+                  strokeDasharray="4 4"
+                  label={{ value: `${t("tiles_hr.avg")} ${fmtAvg(avgHr, p)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" }}
+                />
+              )}
+              <Line type="monotone" dataKey="avg" stroke={HR_COLOR} strokeWidth={2} dot={false} isAnimationActive={false} />
+              {nearestHr && <ReferenceDot x={nearestHr.ts} y={nearestHr.avg} r={4} fill={HR_COLOR} stroke="#fff" />}
+            </LineChart>
+          </ResponsiveContainer>
+        ) : <Empty />}
+      </div>
+
+      <h4 className="tl-section">{t("tiles_sleep.hypnogram")}</h4>
+      <div className="tl-chart-fixed" style={{ height: 155 }}>
+        <Hypnogram
+          segs={segs}
+          startMs={startMs}
+          endMs={endMs}
+          highlight={hoverStage}
+          hoverTs={hoverTs}
+          onHoverChange={(ts, st) => {
+            setHoverTs(ts);
+            setHoverStage(st);
+          }}
+        />
+      </div>
+
+      <h4 className="tl-section">{t("tiles_sleep.stagesTable")}</h4>
+      <table className="tl-table">
+        <thead>
+          <tr><th>{t("tiles_sleep.stageCol")}</th><th>{t("tiles_sleep.timeCol")}</th><th>{t("tiles_sleep.pctCol")}</th></tr>
+        </thead>
+        <tbody>
+          {STAGES.map((k) => {
+            const s = totals.sec[k];
+            const pStr = totals.total > 0 ? `${fmtAvg((s / totals.total) * 100, p, 2)}%` : "0%";
+            return (
+              <tr
+                key={k}
+                className={hoverStage === k ? "hl" : undefined}
+                onMouseEnter={() => {
+                  setHoverStage(k);
+                  setHoverTs(null);
+                }}
+                onMouseLeave={() => setHoverStage(null)}
+                style={{ cursor: "pointer" }}
+              >
+                <td><span style={{ color: STAGE_COLOR[k] }}>●</span> {t(`tiles_sleep.stage.${k}`)}</td>
+                <td>{fmtDuration(s)}</td>
+                <td>{pStr}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SummariesModal({ data }: { data: Extract<ModalContentProps["data"], { mode: "summaries" }> }) {
+  const p = usePrefs();
+  const [hoverStage, setHoverStage] = useState<StageKey | null>(null);
+
   const slDays = data.days.filter((d) => d.sleep != null);
   if (!slDays.length) return <Empty />;
   const durOf = (s: NonNullable<(typeof slDays)[number]["sleep"]>) => s.deepSec + s.remSec + s.lightSec;
@@ -637,6 +649,7 @@ function Modal({ data }: ModalContentProps) {
     return g != null && durOf(d.sleep!) / 60 >= g;
   }).length;
   const metPct = (met / slDays.length) * 100;
+  const metDaysCls = goalDays.length ? (met === slDays.length ? "goal-met" : met === 0 ? "goal-missed" : undefined) : undefined;
 
   const chartData = slDays.map((d) => {
     const s = d.sleep!;
@@ -685,7 +698,7 @@ function Modal({ data }: ModalContentProps) {
         <Stat
           label={t("tiles_sleep.goalMet")}
           value={`${met}/${slDays.length} (${fmtAvg(metPct, p, 2)}%)`}
-          valueClassName={met === slDays.length ? "goal-met" : "goal-missed"}
+          valueClassName={metDaysCls}
         />
       </div>
 
@@ -772,6 +785,10 @@ function Modal({ data }: ModalContentProps) {
       </table>
     </div>
   );
+}
+
+function Modal({ data }: ModalContentProps) {
+  return data.mode === "home" ? <HomeModal data={data} /> : <SummariesModal data={data} />;
 }
 
 const def: TileDefinition = {

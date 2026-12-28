@@ -31,6 +31,7 @@
       "min_target": "Min target",
       "max_target": "Max target",
       "invalid_range": "Min target must be less than or equal to max target.",
+      "invalid_value": "Please enter a valid positive value.",
       "not_set": "Not set",
       "hours": "Hours",
       "minutes": "Minutes"

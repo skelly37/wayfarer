@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { t } from "../../i18n";
-import { tooltipStyle } from "../../tiles/_shared/common";
+import { chartHoverIndex, gridProps, tooltipStyle } from "../../utils/charts";
 import type { Prefs } from "../../utils/format";
 import { fmtAvg, fmtElevationM, fmtNumber, fmtTime } from "../../utils/format";
 import { HR_COLOR } from "../../utils/heartRate";
+import type { HrZone } from "../../utils/heartRate";
 import { ZoneBar, ZoneTable } from "../hr/HeartRateZones";
-import type { Pt, Zone } from "./helpers";
+import type { Pt } from "./helpers";
 import { downsample, elevStats, fmtHms, hrStats, timeInZones } from "./helpers";
 
 interface HrProps {
   pts: Pt[];
-  zones: Zone[];
+  zones: HrZone[];
   hrMin?: number | null;
   hrMax?: number | null;
   hlZone?: string | null;
@@ -76,13 +77,12 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
             data={chartData}
             margin={{ top: 6, right: 8, left: -12, bottom: 0 }}
             onMouseMove={(e) => {
-              const raw = e?.activeTooltipIndex;
-              const di = raw != null && raw !== "" ? Number(raw) : NaN;
-              if (Number.isInteger(di) && chartData[di]) onHover(chartData[di].i);
+              const di = chartHoverIndex(e, chartData.length);
+              if (di != null) onHover(chartData[di].i);
             }}
             onMouseLeave={() => onHover(null)}
           >
-            <CartesianGrid stroke="#8884" strokeDasharray="3 3" />
+            <CartesianGrid {...gridProps} />
             <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), prefs)} minTickGap={45} />
             <YAxis width={36} domain={[minY, maxY]} allowDataOverflow />
             <Tooltip
@@ -100,24 +100,24 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
               if (y2 <= y1) return null;
               return (
                 <ReferenceArea
-                  key={`a-${z.key}`}
+                  key={`a-${z.type}`}
                   y1={y1}
                   y2={y2}
                   fill={z.color}
-                  fillOpacity={hlZone === z.key ? 0.28 : 0.05}
+                  fillOpacity={hlZone === z.type ? 0.28 : 0.05}
                   ifOverflow="hidden"
                 />
               );
             })}
             {zones
-              .filter((z) => z.min > 0 && z.min <= maxY)
+              .filter((z) => z.min >= minY && z.min <= maxY)
               .map((z) => (
                 <ReferenceLine
-                  key={z.key}
+                  key={z.type}
                   y={z.min}
                   stroke={z.color}
                   strokeDasharray="3 3"
-                  strokeWidth={hlZone === z.key ? 2.5 : 1}
+                  strokeWidth={hlZone === z.type ? 2.5 : 1}
                   ifOverflow="hidden"
                   label={{ value: `${z.label} ${z.min}`, position: "insideTopLeft", fontSize: 10, fill: z.color }}
                 />
@@ -191,13 +191,12 @@ export function ElevationSection({ pts, googleGainMm, hoverIdx, onHover, prefs }
             data={chartData}
             margin={{ top: 6, right: 8, left: -10, bottom: 0 }}
             onMouseMove={(e) => {
-              const raw = e?.activeTooltipIndex;
-              const di = raw != null && raw !== "" ? Number(raw) : NaN;
-              if (Number.isInteger(di) && chartData[di]) onHover(chartData[di].i);
+              const di = chartHoverIndex(e, chartData.length);
+              if (di != null) onHover(chartData[di].i);
             }}
             onMouseLeave={() => onHover(null)}
           >
-            <CartesianGrid stroke="#8884" strokeDasharray="3 3" />
+            <CartesianGrid {...gridProps} />
             <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), prefs)} minTickGap={45} />
             <YAxis width={42} domain={["auto", "auto"]} tickFormatter={(v: number) => fmtNumber(v, prefs, 0)} />
             <Tooltip

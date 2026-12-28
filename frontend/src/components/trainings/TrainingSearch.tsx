@@ -3,6 +3,7 @@ import type { ExerciseName, TrainingListItem, TrainingType } from "../../api/typ
 import { t } from "../../i18n";
 import { useSettings } from "../../settings/SettingsContext";
 import { fmtDate, todayIso } from "../../utils/format";
+import { DatePicker } from "../DatePicker";
 import TrainingCalendar from "./TrainingCalendar";
 
 export interface Filters { typeId: number | null; exerciseId: number | null; from: string; to: string }
@@ -37,11 +38,26 @@ export default function TrainingSearch({ types, exercises, filters, onChange, it
           <option value="">{t("trainings.search.any_exercise")}</option>
           {exercises.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
-        <label htmlFor="tr-from">{t("trainings.search.date_from")}</label>
+        <span>{t("trainings.search.date_from")}</span>
         <div className="tr-dates">
-          <input id="tr-from" type="date" max={filters.to || today} value={filters.from} onChange={(e) => set({ from: e.target.value })} />
-          <label htmlFor="tr-to">{t("trainings.search.date_to")}</label>
-          <input id="tr-to" type="date" min={filters.from || undefined} max={today} value={filters.to} onChange={(e) => set({ to: e.target.value > today ? today : e.target.value })} />
+          <DatePicker
+            mode="date"
+            allowClear
+            value={filters.from}
+            max={filters.to || today}
+            ariaLabel={t("trainings.search.date_from")}
+            onConfirm={(v) => set({ from: v })}
+          />
+          <span>{t("trainings.search.date_to")}</span>
+          <DatePicker
+            mode="date"
+            allowClear
+            value={filters.to}
+            min={filters.from || undefined}
+            max={today}
+            ariaLabel={t("trainings.search.date_to")}
+            onConfirm={(v) => set({ to: v && v > today ? today : v })}
+          />
         </div>
       </div>
       <TrainingCalendar days={calendarDays} today={today} selected={picked} onPick={(d) => set(d ? { from: d, to: d } : { from: "", to: "" })} />

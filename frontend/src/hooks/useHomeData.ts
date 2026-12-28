@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { getJson } from "../api/client";
 import type { ActivitiesResponse, DailySummary, WeightResponse } from "../api/types";
 import { useSettings } from "../settings/SettingsContext";
-import type { GoalKey } from "../settings/SettingsContext";
+import type { NumericGoalKey } from "../settings/SettingsContext";
 import type { HomeTileData } from "../tiles/types";
 import { addDays } from "../utils/format";
 import { useApi } from "./useApi";
@@ -22,7 +22,7 @@ export function useHomeData(date: string) {
     [date],
   );
 
-  const goal = useCallback((key: GoalKey) => goalOn(key, date), [goalOn, date]);
+  const goal = useCallback((key: NumericGoalKey) => goalOn(key, date), [goalOn, date]);
   const weightGoal = useCallback(() => weightGoalOn(date), [weightGoalOn, date]);
   const loading = summary.loading || acts.loading || weight.loading;
 

@@ -15,7 +15,6 @@ export const HR_COLOR = "#e91e63";
 
 export interface HrZone {
   type: HrZoneType;
-  key: HrZoneType;
   label: string;
   min: number;
   max: number | null;
@@ -52,7 +51,6 @@ export function parseHrZones(raw: HeartRateZone[] | undefined): HrZone[] {
     const rangeLabel = isFirst && max != null ? `< ${max}` : max != null ? `${min}–${max}` : `${min}+`;
     return {
       type: z.type,
-      key: z.type,
       label: t(`tiles_hr.zone.${z.type}`),
       min,
       max,

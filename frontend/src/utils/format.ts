@@ -77,6 +77,12 @@ export function fmtWeightAvgKg(kg: number | null | undefined, p: Prefs): string 
   if (kg == null || !isFinite(kg)) return "—";
   return p.units === "metric" ? `${fmtAvg(kg, p, 2)} kg` : `${fmtAvg(kg * 2.20462, p, 2)} lb`;
 }
+export function fmtWeightRange(range: { min: number; max: number }, p: Prefs): string {
+  if (range.min === range.max) return fmtWeightKg(range.min, p);
+  const toUnit = (kg: number) => (p.units === "metric" ? kg : kg * 2.20462);
+  const unit = p.units === "metric" ? "kg" : "lb";
+  return `${fmtAvg(toUnit(range.min), p, 1)}–${fmtAvg(toUnit(range.max), p, 1)} ${unit}`;
+}
 
 /** offset (ms) of tz at a given instant: local-wall-clock-as-UTC minus real UTC */
 function tzOffsetMs(at: number, tz: string): number {

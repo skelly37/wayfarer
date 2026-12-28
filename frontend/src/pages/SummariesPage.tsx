@@ -210,8 +210,8 @@ export default function SummariesPage() {
       </div>
       {r.preset === "custom" && (
         <div className="custom-range">
-          <label>
-            <span className="muted">{t("summaries.date_range.from")} </span>
+          <div className="custom-range-field">
+            <span className="muted">{t("summaries.date_range.from")}</span>
             <DatePicker
               mode="date"
               value={draft.from}
@@ -229,9 +229,9 @@ export default function SummariesPage() {
                 });
               }}
             />
-          </label>
-          <label>
-            <span className="muted">{t("summaries.date_range.to")} </span>
+          </div>
+          <div className="custom-range-field">
+            <span className="muted">{t("summaries.date_range.to")}</span>
             <DatePicker
               mode="date"
               value={draft.to}
@@ -240,7 +240,7 @@ export default function SummariesPage() {
               ariaLabel={t("summaries.date_range.to")}
               onConfirm={(to) => setDraft((d) => ({ ...d, to }))}
             />
-          </label>
+          </div>
           <button className="btn primary" disabled={!draftOk} onClick={() => go({ preset: "custom", from: draft.from, to: draft.to })}>
             {t("summaries.date_range.apply")}
           </button>

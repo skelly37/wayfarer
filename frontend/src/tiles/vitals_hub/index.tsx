@@ -62,16 +62,16 @@ function Tile({ size, data }: TileProps) {
     );
   }
 
-  const hrv = mean(data.days.map((d) => d.vitals?.hrv).filter(present));
-  const prevHrv = mean(data.prevDays.map((d) => d.vitals?.hrv).filter(present));
-  const spo2 = mean(data.days.map((d) => d.vitals?.spo2Avg).filter(present));
-  const prevSpo2 = mean(data.prevDays.map((d) => d.vitals?.spo2Avg).filter(present));
+  const hrv = mean(data.days.map((d) => d.vitals?.hrv).filter(present).filter((x) => x > 0));
+  const prevHrv = mean(data.prevDays.map((d) => d.vitals?.hrv).filter(present).filter((x) => x > 0));
+  const spo2 = mean(data.days.map((d) => d.vitals?.spo2Avg).filter(present).filter((x) => x > 0));
+  const prevSpo2 = mean(data.prevDays.map((d) => d.vitals?.spo2Avg).filter(present).filter((x) => x > 0));
   const spo2Mins = data.days.map((d) => d.vitals?.spo2Min).filter(present).filter((x) => x > 0);
   const spo2Maxs = data.days.map((d) => d.vitals?.spo2Max).filter(present).filter((x) => x > 0);
   const spo2Min = spo2Mins.length ? Math.min(...spo2Mins) : null;
   const spo2Max = spo2Maxs.length ? Math.max(...spo2Maxs) : null;
-  const br = mean(data.days.map((d) => d.vitals?.breathsPerMinute).filter(present));
-  const prevBr = mean(data.prevDays.map((d) => d.vitals?.breathsPerMinute).filter(present));
+  const br = mean(data.days.map((d) => d.vitals?.breathsPerMinute).filter(present).filter((x) => x > 0));
+  const prevBr = mean(data.prevDays.map((d) => d.vitals?.breathsPerMinute).filter(present).filter((x) => x > 0));
 
   if (hrv == null && spo2 == null && br == null) {
     return <Shell title={title} size={size}><Empty /></Shell>;

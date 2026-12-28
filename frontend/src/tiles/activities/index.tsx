@@ -90,20 +90,20 @@ function Tile({ size, data, onOpen }: TileProps) {
   const [activeType, setActiveType] = useState<string | null>(null);
   const title = t("tiles.activities.title");
   const items = data.activities ?? [];
-  const totalSec = totalDurationSec(items);
   const typeCounts = useMemo(() => countByType(items), [items]);
   const active = activeType && typeCounts.some((c) => c.name === activeType) ? activeType : null;
   const shownItems = active && data.mode === "summaries" && size === "2x2" ? items.filter((it) => it.name === active) : items;
+  const shownTotalSec = totalDurationSec(shownItems);
 
   if (size === "1x1") {
     const prevSec = data.mode === "summaries" ? totalDurationSec(data.prevActivities ?? []) : null;
     return (
       <Shell title={title} size={size} onClick={onOpen}>
         <div className="tl-big">{t("tiles.activities.count", { count: items.length })}</div>
-        <div className="tl-sub">{fmtDuration(totalSec)}</div>
+        <div className="tl-sub">{fmtDuration(shownTotalSec)}</div>
         {data.mode === "summaries" && <Delta cur={items.length} prev={data.prevActivities.length || null} />}
-        {data.mode === "summaries" && totalSec != null && prevSec != null && (
-          <div className="tl-sub"><Delta cur={totalSec} prev={prevSec} /></div>
+        {data.mode === "summaries" && shownTotalSec != null && prevSec != null && (
+          <div className="tl-sub"><Delta cur={shownTotalSec} prev={prevSec} /></div>
         )}
       </Shell>
     );
@@ -113,8 +113,8 @@ function Tile({ size, data, onOpen }: TileProps) {
     <Shell title={title} size={size} onClick={onOpen}>
       {data.mode === "summaries" && (
         <div className="tl-sub" style={{ display: "flex", gap: 12 }}>
-          <span>{t("tiles.activities.count", { count: items.length })}</span>
-          {totalSec != null && <span>{fmtDuration(totalSec)}</span>}
+          <span>{t("tiles.activities.count", { count: shownItems.length })}</span>
+          {shownTotalSec != null && <span>{fmtDuration(shownTotalSec)}</span>}
         </div>
       )}
       {data.mode === "summaries" && size === "2x2" && (
@@ -132,20 +132,26 @@ function Tile({ size, data, onOpen }: TileProps) {
 function Modal({ data }: ModalContentProps) {
   const [activeType, setActiveType] = useState<string | null>(null);
   const items = data.activities ?? [];
-  const totalSec = totalDurationSec(items);
-  const prevCount = data.mode === "summaries" ? data.prevActivities.length || null : null;
-  const prevSec = data.mode === "summaries" ? totalDurationSec(data.prevActivities) : null;
   const typeCounts = useMemo(() => countByType(items), [items]);
   const active = activeType && typeCounts.some((c) => c.name === activeType) ? activeType : null;
   const shownItems = active && data.mode === "summaries" ? items.filter((it) => it.name === active) : items;
+  const shownPrevItems =
+    data.mode === "summaries"
+      ? active
+        ? data.prevActivities.filter((it) => it.name === active)
+        : data.prevActivities
+      : [];
+  const totalSec = totalDurationSec(shownItems);
+  const prevCount = data.mode === "summaries" ? shownPrevItems.length || null : null;
+  const prevSec = data.mode === "summaries" ? totalDurationSec(shownPrevItems) : null;
 
   return (
     <div className="tl-modal">
       <div className="tl-stats">
-        <Stat label={t("tiles.activities.total_activities")} value={items.length} />
+        <Stat label={t("tiles.activities.total_activities")} value={shownItems.length} />
         <Stat label={t("tiles.activities.total_duration")} value={fmtDuration(totalSec)} />
         {data.mode === "summaries" && prevCount != null && (
-          <Stat label={t("tiles.common.delta_vs_previous")} value={<Delta cur={items.length} prev={prevCount} />} />
+          <Stat label={t("tiles.common.delta_vs_previous")} value={<Delta cur={shownItems.length} prev={prevCount} />} />
         )}
         {data.mode === "summaries" && totalSec != null && prevSec != null && (
           <Stat label={`${t("tiles.activities.total_duration")} (${t("tiles.common.delta_vs_previous")})`} value={<Delta cur={totalSec} prev={prevSec} />} />

@@ -38,7 +38,7 @@ interface Stats {
 }
 
 function homeStats(s: DailySummary | null, dateStr?: string, tz?: string): Stats {
-  const allReadings = s?.heartRate?.readings ?? [];
+  const allReadings = (s?.heartRate?.readings ?? []).filter((r) => r.average > 0);
   let readings = allReadings;
   if (dateStr && tz) {
     const dayStartMs = Date.parse(zonedToUtcIso(dateStr, "00:00", tz));
@@ -199,7 +199,7 @@ function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: 
             );
           })}
           {st.zones
-            .filter((z) => z.min > 0 && z.min <= domain[1])
+            .filter((z) => z.min >= domain[0] && z.min <= domain[1])
             .map((z) => (
               <ReferenceLine
                 key={`l${z.type}`}

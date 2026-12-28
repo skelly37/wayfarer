@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getJson, sendJson } from "../api/client";
+import { ApiError, downloadFile, getJson, sendJson } from "../api/client";
 import type {
   ActivityDetail,
   DailySummary,
@@ -13,12 +13,13 @@ import { ElevationSection, HeartRateSection } from "../components/activity/Activ
 import { ActivityMap } from "../components/activity/ActivityMap";
 import { GymTrainingPanel } from "../components/activity/GymTrainingPanel";
 import "../components/activity/activity.css";
-import { activeSeconds, buildZones, elevStats, fmtHms, fmtMinSec, isStrengthTraining, timeOf, toPts, zonedToUtcIso } from "../components/activity/helpers";
+import { activeSeconds, elevStats, fmtHms, fmtMinSec, isStrengthTraining, timeOf, toPts } from "../components/activity/helpers";
 import { Modal } from "../components/Modal";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
 import { useSettings } from "../settings/SettingsContext";
-import { dayOf, fmtAvg, fmtDate, fmtDistanceMm, fmtNumber, fmtTime, fmtTimeSec, todayIso } from "../utils/format";
+import { dayOf, fmtAvg, fmtDate, fmtDistanceMm, fmtElevationM, fmtNumber, fmtTime, fmtTimeSec, todayIso, zonedToUtcIso } from "../utils/format";
+import { parseHrZones } from "../utils/heartRate";
 
 const EMPTY_TYPES: TrainingType[] = [];
 const EMPTY_EXS: ExerciseName[] = [];
@@ -48,6 +49,7 @@ export default function ActivityPage() {
   const pairMode = modalParam === "pair-existing" ? "existing" : modalParam === "pair-google" ? "google" : null;
   const [pairOptions, setPairOptions] = useState<{ id: string; label: string }[]>([]);
   const [pairErr, setPairErr] = useState<string | null>(null);
+  const [exportErr, setExportErr] = useState<string | null>(null);
 
   const openPairModal = (mode: "existing" | "google") => {
     const p = new URLSearchParams(searchParams);
@@ -98,7 +100,7 @@ export default function ActivityPage() {
         };
       });
   }, [hrIsTcx, pts, detail?.google, detail?.heartRate]);
-  const zones = useMemo(() => buildZones(detail?.heartRate?.zones), [detail?.heartRate?.zones]);
+  const zones = useMemo(() => parseHrZones(detail?.heartRate?.zones), [detail?.heartRate?.zones]);
   const elStats = useMemo(() => elevStats(pts, detail?.google?.metricsSummary?.elevationGainMillimeters), [pts, detail?.google]);
 
   if (!isNew && detailApi.loading && !detail) {
@@ -157,12 +159,41 @@ export default function ActivityPage() {
 
   const times = g ? activeSeconds(g) : null;
   const distMm = g?.metricsSummary?.distanceMillimeters ?? null;
+  const stepsVal = g?.metricsSummary?.steps != null && g.metricsSummary.steps !== "" ? Number(g.metricsSummary.steps) : null;
+  const swimLengths = g?.metricsSummary?.totalSwimLengths ?? null;
+  const poolLenMm = g?.exerciseMetadata?.poolLengthMillimeters != null && g.exerciseMetadata.poolLengthMillimeters !== "" ? Number(g.exerciseMetadata.poolLengthMillimeters) : null;
+  const elevGainMm = g?.metricsSummary?.elevationGainMillimeters ?? null;
+  const isSwim =
+    swimLengths != null ||
+    (poolLenMm != null && poolLenMm > 0) ||
+    (g?.exerciseType || "").toUpperCase().includes("SWIM");
+  const paceUnitMm = isSwim
+    ? prefs.units === "metric" ? 100_000 : 91_440
+    : prefs.units === "metric" ? 1e6 : 1609344;
   const paceSec = distMm && distMm > 0 && times && times.active > 0
-    ? times.active / (prefs.units === "metric" ? distMm / 1e6 : distMm / 1609344)
+    ? times.active / (distMm / paceUnitMm)
     : null;
   const speedVal = distMm && distMm > 0 && times && times.active > 0
     ? (prefs.units === "metric" ? distMm / 1e6 : distMm / 1609344) / (times.active / 3600)
     : null;
+
+  const paceLabelKey = isSwim
+    ? prefs.units === "metric" ? "activity.distance.pace_100m" : "activity.distance.pace_100yd"
+    : prefs.units === "metric" ? "activity.distance.pace_km" : "activity.distance.pace_mi";
+
+  const metrics: { label: string; value: string }[] = [];
+  if (distMm != null) metrics.push({ label: t("activity.distance.distance"), value: fmtDistanceMm(distMm, prefs) });
+  if (stepsVal != null && isFinite(stepsVal)) metrics.push({ label: t("activity.distance.steps_total"), value: fmtNumber(stepsVal, prefs, 0) });
+  if (swimLengths != null) metrics.push({ label: t("activity.distance.swim_lengths"), value: fmtNumber(swimLengths, prefs, 0) });
+  if (poolLenMm != null && isFinite(poolLenMm) && poolLenMm > 0) {
+    metrics.push({
+      label: t("activity.distance.pool_length"),
+      value: prefs.units === "metric" ? `${fmtAvg(poolLenMm / 1000, prefs, 2)} m` : `${fmtAvg(poolLenMm / 914.4, prefs, 2)} yd`,
+    });
+  }
+  if (!hasGps && elevGainMm != null) metrics.push({ label: t("activity.distance.elevation_gain"), value: `+${fmtElevationM(elevGainMm / 1000, prefs)}` });
+  if (paceSec != null) metrics.push({ label: t(paceLabelKey), value: fmtMinSec(paceSec) });
+  if (speedVal != null) metrics.push({ label: t(prefs.units === "metric" ? "activity.distance.speed_km" : "activity.distance.speed_mi"), value: fmtAvg(speedVal, prefs) });
 
   const openPairExisting = async () => {
     if (!actDay) return;
@@ -231,6 +262,15 @@ export default function ActivityPage() {
     detailApi.reload();
   };
 
+  const handleExport = async (path: string, fallbackName: string) => {
+    setExportErr(null);
+    try {
+      await downloadFile(path, fallbackName);
+    } catch {
+      setExportErr(t("common.error"));
+    }
+  };
+
   return (
     <div className="act-page">
       <header className="act-header">
@@ -258,12 +298,20 @@ export default function ActivityPage() {
           )}
           {g && hasGps && (
             <>
-              <a className="btn" href={`/api/v1/activities/${encodeURIComponent(detail.id)}/tcx?download=true`} download>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => handleExport(`/api/v1/activities/${encodeURIComponent(detail.id)}/tcx?download=true`, `activity-${detail.id}.tcx`)}
+              >
                 ⬇ {t("activity.header.export_tcx")}
-              </a>
-              <a className="btn" href={`/api/v1/activities/${encodeURIComponent(detail.id)}/track?download=true`} download>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => handleExport(`/api/v1/activities/${encodeURIComponent(detail.id)}/track?download=true`, `activity-${detail.id}.json`)}
+              >
                 ⬇ {t("activity.header.export_json")}
-              </a>
+              </button>
             </>
           )}
           {g && (
@@ -271,9 +319,10 @@ export default function ActivityPage() {
           )}
         </div>
       </header>
+      {exportErr && <p className="error">{exportErr}</p>}
 
       {g && (
-        <div className={`act-top${!isVariantB && distMm == null && g.metricsSummary?.steps == null ? " wide" : ""}`}>
+        <div className={`act-top${!isVariantB && metrics.length === 0 ? " wide" : ""}`}>
           <section className="act-card">
             <h2>{t("activity.time.title")}</h2>
             <div className="act-kv">
@@ -288,9 +337,9 @@ export default function ActivityPage() {
                 <div className="act-events">
                   {[...g.exerciseEvents]
                     .sort((a, b) => a.eventTime.localeCompare(b.eventTime))
-                    .map((ev, i, arr) => (
+                    .map((ev, i) => (
                       <span key={i} className="act-ev">
-                        {fmtTime(ev.eventTime, prefs)} {eventLabel(ev.exerciseEventType)}{i < arr.length - 1 ? " →" : ""}
+                        {fmtTime(ev.eventTime, prefs)} {eventLabel(ev.exerciseEventType)}
                       </span>
                     ))}
                 </div>
@@ -311,14 +360,13 @@ export default function ActivityPage() {
               prefs={prefs}
             />
           ) : (
-            (distMm != null || g.metricsSummary?.steps != null) && (
+            metrics.length > 0 && (
               <section className="act-card">
                 <h2>{t("activity.distance.title")}</h2>
                 <div className="act-kv">
-                  <div><div className="k">{t("activity.distance.distance")}</div><div className="v">{fmtDistanceMm(distMm, prefs)}</div></div>
-                  <div><div className="k">{t("activity.distance.steps_total")}</div><div className="v">{g.metricsSummary?.steps ? fmtNumber(Number(g.metricsSummary.steps), prefs, 0) : "—"}</div></div>
-                  <div><div className="k">{t(prefs.units === "metric" ? "activity.distance.pace_km" : "activity.distance.pace_mi")}</div><div className="v">{paceSec != null ? fmtMinSec(paceSec) : "—"}</div></div>
-                  <div><div className="k">{t(prefs.units === "metric" ? "activity.distance.speed_km" : "activity.distance.speed_mi")}</div><div className="v">{speedVal != null ? fmtAvg(speedVal, prefs) : "—"}</div></div>
+                  {metrics.map((m) => (
+                    <div key={m.label}><div className="k">{m.label}</div><div className="v">{m.value}</div></div>
+                  ))}
                 </div>
               </section>
             )

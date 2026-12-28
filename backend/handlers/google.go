@@ -69,36 +69,33 @@ func fetchHeartRateZones(health *google.GoogleClient, fromDate, toDate string) r
 	return responses.HeartRateZones{}
 }
 
-// windowSeconds=300 (5 min) for daily summary, 60 (1 min) for activity detail
-func fetchHeartRate(
+func isInvalidActivityID(id string) bool {
+	return id == "" || id == "." || id == ".."
+}
+
+func fetchHeartRateRollups(
 	health *google.GoogleClient,
-	zoneFromDate, zoneToDate string,
 	rollupStart, rollupEnd time.Time,
 	statStart, statEnd time.Time,
 	windowSeconds int,
-) outputs.HeartRate {
-	var zones responses.HeartRateZones
-	var points []responses.HeartRatePoint
-	RunParallel(
-		func() {
-			zones = fetchHeartRateZones(health, zoneFromDate, zoneToDate)
-		},
-		func() {
-			points = google.RollUpAll[responses.HeartRatePoint](health, google.RollUp("heart-rate"), rollupStart, rollupEnd, windowSeconds)
-		},
-	)
+) ([]outputs.HeartRateReading, float64, float64) {
+	points := google.RollUpAll[responses.HeartRatePoint](health, google.RollUp("heart-rate"), rollupStart, rollupEnd, windowSeconds)
 
-	readings := make([]outputs.HeartRateReading, 0, len(points))
+	type timedReading struct {
+		reading outputs.HeartRateReading
+		ts      time.Time
+		hasTime bool
+	}
+	timed := make([]timedReading, 0, len(points))
 	var minHr, maxHr float64
 	filterStats := !statStart.IsZero() && !statEnd.IsZero()
-	window := time.Duration(windowSeconds) * time.Second
 
 	for _, p := range points {
+		startT, err := time.Parse(time.RFC3339, p.StartTime)
+		hasTime := err == nil
 		inStats := true
-		if filterStats {
-			if t, err := time.Parse(time.RFC3339, p.EndTime); err == nil {
-				inStats = !t.Before(statStart) && t.Before(statEnd.Add(window))
-			}
+		if filterStats && hasTime {
+			inStats = !startT.Before(statStart) && startT.Before(statEnd)
 		}
 		if inStats {
 			lo := p.HeartRate.MinBeatsPerMinute
@@ -116,17 +113,51 @@ func fetchHeartRate(
 				maxHr = hi
 			}
 		}
-		readings = append(readings, outputs.HeartRateReading{
-			Start:   p.StartTime,
-			End:     p.EndTime,
-			Average: p.HeartRate.AverageBeatsPerMinute,
-			Min:     p.HeartRate.MinBeatsPerMinute,
-			Max:     p.HeartRate.MaxBeatsPerMinute,
+		timed = append(timed, timedReading{
+			reading: outputs.HeartRateReading{
+				Start:   p.StartTime,
+				End:     p.EndTime,
+				Average: p.HeartRate.AverageBeatsPerMinute,
+				Min:     p.HeartRate.MinBeatsPerMinute,
+				Max:     p.HeartRate.MaxBeatsPerMinute,
+			},
+			ts:      startT,
+			hasTime: hasTime,
 		})
 	}
-	slices.SortStableFunc(readings, func(a, b outputs.HeartRateReading) int {
-		return cmp.Compare(a.Start, b.Start)
+	slices.SortStableFunc(timed, func(a, b timedReading) int {
+		if a.hasTime && b.hasTime {
+			return a.ts.Compare(b.ts)
+		}
+		return cmp.Compare(a.reading.Start, b.reading.Start)
 	})
+
+	readings := make([]outputs.HeartRateReading, len(timed))
+	for i, tr := range timed {
+		readings[i] = tr.reading
+	}
+	return readings, minHr, maxHr
+}
+
+// windowSeconds=300 (5 min) for daily summary, 60 (1 min) for activity detail
+func fetchHeartRate(
+	health *google.GoogleClient,
+	zoneFromDate, zoneToDate string,
+	rollupStart, rollupEnd time.Time,
+	statStart, statEnd time.Time,
+	windowSeconds int,
+) outputs.HeartRate {
+	var zones responses.HeartRateZones
+	var readings []outputs.HeartRateReading
+	var minHr, maxHr float64
+	RunParallel(
+		func() {
+			zones = fetchHeartRateZones(health, zoneFromDate, zoneToDate)
+		},
+		func() {
+			readings, minHr, maxHr = fetchHeartRateRollups(health, rollupStart, rollupEnd, statStart, statEnd, windowSeconds)
+		},
+	)
 
 	return outputs.HeartRate{
 		HeartRateZones: zones,
@@ -136,22 +167,12 @@ func fetchHeartRate(
 	}
 }
 
-func fetchActivityHeartRate(health *google.GoogleClient, interval responses.Interval, timezone *time.Location) outputs.HeartRate {
+func activityHrWindow(interval responses.Interval) (time.Time, time.Time, bool) {
 	start, err1 := time.Parse(time.RFC3339, interval.StartTime)
 	end, err2 := time.Parse(time.RFC3339, interval.EndTime)
 	if err1 != nil || err2 != nil || !end.After(start) {
-		return outputs.HeartRate{
-			Readings:       []outputs.HeartRateReading{},
-			HeartRateZones: responses.HeartRateZones{},
-		}
+		return time.Time{}, time.Time{}, false
 	}
-
-	localStart := start.In(timezone)
-	todayStr := time.Now().In(timezone).Format(time.DateOnly)
-	actDayStr := localStart.Format(time.DateOnly)
-	nextDayStr := localStart.AddDate(0, 0, 1).Format(time.DateOnly)
-	scopedHealth := health.WithRefreshable(actDayStr < todayStr)
-
 	hrStart := start.Truncate(time.Minute)
 	hrEnd := end.Truncate(time.Minute)
 	if end.After(hrEnd) {
@@ -160,8 +181,19 @@ func fetchActivityHeartRate(health *google.GoogleClient, interval responses.Inte
 	if !hrEnd.After(hrStart) {
 		hrEnd = hrStart.Add(time.Minute)
 	}
+	return hrStart, hrEnd, true
+}
 
-	return fetchHeartRate(scopedHealth, actDayStr, nextDayStr, hrStart, hrEnd, time.Time{}, time.Time{}, 60)
+func activityDayZones(health *google.GoogleClient, interval responses.Interval, timezone *time.Location) responses.HeartRateZones {
+	st, err := time.Parse(time.RFC3339, interval.StartTime)
+	if err != nil {
+		return responses.HeartRateZones{}
+	}
+	localStart := st.In(timezone)
+	todayStr := time.Now().In(timezone).Format(time.DateOnly)
+	actDayStr := localStart.Format(time.DateOnly)
+	nextDayStr := localStart.AddDate(0, 0, 1).Format(time.DateOnly)
+	return fetchHeartRateZones(health.WithRefreshable(actDayStr < todayStr), actDayStr, nextDayStr)
 }
 
 func safeExportFilename(id, ext string) string {
@@ -305,6 +337,10 @@ func Activities(s *connection.Server) http.HandlerFunc {
 func ActivityDetail(s *connection.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
+		if isInvalidActivityID(id) {
+			WriteErr(w, http.StatusNotFound, "not found")
+			return
+		}
 		userId := s.Health.UserID
 
 		if strings.HasPrefix(id, gymTrainingPrefix) {
@@ -333,7 +369,7 @@ func ActivityDetail(s *connection.Server) http.HandlerFunc {
 			return
 		}
 
-		exerciseResponse := s.Health.Get[responses.ExercisePoint](google.List("exercise")+"/"+url.PathEscape(id), nil)
+		exerciseResponse := s.Health.WithRefreshable(true).Get[responses.ExercisePoint](google.List("exercise")+"/"+url.PathEscape(id), nil)
 		exercise := outputs.GoogleExercise{ID: id, Source: exerciseResponse.Source.Device.DisplayName, ExerciseBody: exerciseResponse.Body}
 		end := exerciseResponse.Body.Interval.EndTime
 		out := outputs.ActivityDetail{
@@ -362,24 +398,29 @@ func ActivityDetail(s *connection.Server) http.HandlerFunc {
 				}
 			},
 			func() {
-				if hasGps(exerciseResponse.Body) {
-					var zones responses.HeartRateZones
-					var track []outputs.TrackPoint
-					RunParallel(
-						func() {
+				var zones responses.HeartRateZones
+				var track []outputs.TrackPoint
+				readings := []outputs.HeartRateReading{}
+				var minHr, maxHr float64
+				gps := hasGps(exerciseResponse.Body)
+				fetchActHr := func() {
+					if hrStart, hrEnd, ok := activityHrWindow(exerciseResponse.Body.Interval); ok {
+						readings, minHr, maxHr = fetchHeartRateRollups(s.Health.WithRefreshable(true), hrStart, hrEnd, time.Time{}, time.Time{}, 60)
+					}
+				}
+				RunParallel(
+					func() {
+						zones = activityDayZones(s.Health, exerciseResponse.Body.Interval, timezone)
+					},
+					func() {
+						if gps {
 							track = fetchActivityTrack(s.Health, id)
-						},
-						func() {
-							if st, err := time.Parse(time.RFC3339, exerciseResponse.Body.Interval.StartTime); err == nil {
-								localStart := st.In(timezone)
-								todayStr := time.Now().In(timezone).Format(time.DateOnly)
-								actDayStr := localStart.Format(time.DateOnly)
-								nextDayStr := localStart.AddDate(0, 0, 1).Format(time.DateOnly)
-								zones = fetchHeartRateZones(s.Health.WithRefreshable(actDayStr < todayStr), actDayStr, nextDayStr)
-							}
-						},
-					)
-					var minHr, maxHr float64
+						} else {
+							fetchActHr()
+						}
+					},
+				)
+				if gps {
 					for _, p := range track {
 						if p.HR <= 0 {
 							continue
@@ -393,14 +434,15 @@ func ActivityDetail(s *connection.Server) http.HandlerFunc {
 						}
 					}
 					out.Track = track
-					out.HeartRate = outputs.HeartRate{
-						Readings:       []outputs.HeartRateReading{},
-						HeartRateZones: zones,
-						Min:            minHr,
-						Max:            maxHr,
+					if maxHr == 0 {
+						fetchActHr()
 					}
-				} else {
-					out.HeartRate = fetchActivityHeartRate(s.Health, exerciseResponse.Body.Interval, timezone)
+				}
+				out.HeartRate = outputs.HeartRate{
+					Readings:       readings,
+					HeartRateZones: zones,
+					Min:            minHr,
+					Max:            maxHr,
 				}
 			},
 		)
@@ -413,7 +455,7 @@ func ActivityDetail(s *connection.Server) http.HandlerFunc {
 func GetTcx(s *connection.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if strings.HasPrefix(id, gymTrainingPrefix) {
+		if isInvalidActivityID(id) || strings.HasPrefix(id, gymTrainingPrefix) {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -431,7 +473,7 @@ func GetTcx(s *connection.Server) http.HandlerFunc {
 func GetActivityTrack(s *connection.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if strings.HasPrefix(id, gymTrainingPrefix) {
+		if isInvalidActivityID(id) || strings.HasPrefix(id, gymTrainingPrefix) {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}

@@ -18,10 +18,23 @@
 .act-ev { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); }
 .act-chart-box { height: 220px; width: 100%; }
 .act-map-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
-.act-map-wrap { flex: 1; min-height: 420px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
-.act-zone-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.act-zone-tbl th, .act-zone-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-.act-zone-tbl tr.hl { background: #8882; }
+.act-map-wrap { position: relative; flex: 1; min-height: 420px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+.act-map-fs {
+  position: absolute; top: 10px; right: 10px; z-index: 1000;
+  width: 34px; height: 34px; padding: 0; display: grid; place-items: center;
+  background: #fff; color: #222; border: 2px solid rgba(0, 0, 0, .2);
+  border-radius: 4px; background-clip: padding-box; cursor: pointer;
+}
+.act-map-fs:hover { background: #f4f4f4; }
+.act-map-card:fullscreen,
+.act-map-card.is-fullscreen {
+  position: fixed; inset: 0; z-index: 100; width: 100vw; height: 100vh;
+  background: Canvas; border: 0; border-radius: 0; padding: 12px; box-sizing: border-box;
+}
+.act-map-card:fullscreen .act-map-wrap,
+.act-map-card.is-fullscreen .act-map-wrap {
+  flex: 1; height: auto; min-height: 0;
+}
 .act-gym-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .act-gym-tbl th, .act-gym-tbl td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 .act-gym-tbl input, .act-gym-tbl select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: Canvas; color: inherit; font: inherit; }

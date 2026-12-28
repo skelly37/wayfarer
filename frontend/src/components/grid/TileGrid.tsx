@@ -158,6 +158,24 @@ export function TileGrid({ grid, data }: Props) {
               {editing && (
                 <>
                   <div className="tile-edit-bar">
+                    <button
+                      className="btn tile-move-btn"
+                      onClick={() => setDraft(move(layout, i, i - 1))}
+                      disabled={i === 0}
+                      aria-label={t("grid.edit.move_up")}
+                      title={t("grid.edit.move_up")}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      className="btn tile-move-btn"
+                      onClick={() => setDraft(move(layout, i, i + 1))}
+                      disabled={i === layout.length - 1}
+                      aria-label={t("grid.edit.move_down")}
+                      title={t("grid.edit.move_down")}
+                    >
+                      ↓
+                    </button>
                     <span className="grow" />
                     <button className="btn danger" onClick={() => remove(i)} aria-label={t("grid.edit.remove")} title={t("grid.edit.remove")}>
                       ✕

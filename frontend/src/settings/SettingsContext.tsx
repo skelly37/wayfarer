@@ -5,7 +5,8 @@ import type { SettingRow } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import type { Prefs } from "../utils/format";
 
-export type GoalKey = "goal_steps" | "goal_distance" | "goal_sleep" | "goal_weight";
+export type NumericGoalKey = "goal_steps" | "goal_distance" | "goal_sleep";
+export type GoalKey = NumericGoalKey | "goal_weight";
 
 export interface WeightGoalRange {
   min: number;
@@ -39,7 +40,7 @@ interface SettingsState {
   get: (key: string) => string | undefined;
   /** value of a key that was in effect on a given day ("YYYY-MM-DD"), numeric goal helper below */
   getOn: (key: string, day: string) => string | undefined;
-  goalOn: (key: GoalKey, day: string) => number | null;
+  goalOn: (key: NumericGoalKey, day: string) => number | null;
   weightGoalOn: (day: string) => WeightGoalRange | null;
   /** all rows for key, newest first */
   history: (key: string) => SettingRow[];
@@ -48,11 +49,10 @@ interface SettingsState {
   reload: () => void;
 }
 
-const DEFAULT_GOALS: Record<GoalKey, number | null> = {
+const DEFAULT_GOALS: Record<NumericGoalKey, number> = {
   goal_steps: 10000,
   goal_distance: 8000, // meters
   goal_sleep: 480, // minutes
-  goal_weight: null,
 };
 
 const Ctx = createContext<SettingsState | undefined>(undefined);
@@ -82,7 +82,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 
   const goalOn = useCallback(
-    (key: GoalKey, day: string) => {
+    (key: NumericGoalKey, day: string) => {
       const v = getOn(key, day);
       const n = v === undefined ? NaN : Number(v);
       return isFinite(n) ? n : DEFAULT_GOALS[key];

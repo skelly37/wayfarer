@@ -2,14 +2,15 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getJson } from "../api/client";
 import type { ExerciseName, TrainingPreset, TrainingType } from "../api/types";
+import { DatePicker } from "../components/DatePicker";
 import { Modal } from "../components/Modal";
 import { ExercisesDictModal, PresetsDictModal, TypesDictModal } from "../components/settings/GymDictModal";
 import "../components/settings/settings.css";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
-import type { GoalKey, WeightGoalRange } from "../settings/SettingsContext";
+import type { GoalKey, NumericGoalKey } from "../settings/SettingsContext";
 import { parseWeightGoal, useSettings } from "../settings/SettingsContext";
-import { fmtAvg, fmtDate, fmtDuration, fmtNumber, fmtWeightKg, todayIso } from "../utils/format";
+import { fmtDate, fmtDuration, fmtNumber, fmtWeightRange, todayIso } from "../utils/format";
 
 const TIMEZONES = (() => {
   try {
@@ -80,45 +81,41 @@ export default function SettingsPage() {
     setTimeout(() => setSavedFlag(false), 2000);
   };
 
-  const toUnitW = (kg: number) => (prefs.units === "metric" ? kg : kg * 2.20462);
   const unitWLabel = prefs.units === "metric" ? "kg" : "lb";
 
-  const fmtWeightRange = (range: WeightGoalRange | null) => {
-    if (!range) return t("settings.goals.not_set");
-    if (range.min === range.max) return fmtWeightKg(range.min, prefs);
-    return `${fmtAvg(toUnitW(range.min), prefs, 1)}–${fmtAvg(toUnitW(range.max), prefs, 1)} ${unitWLabel}`;
-  };
-
-  const fmtGoalVal = (key: GoalKey, raw: number | null) => {
+  const fmtGoalVal = (key: NumericGoalKey, raw: number | null) => {
     if (raw == null) return t("settings.goals.not_set");
     if (key === "goal_steps") return `${fmtNumber(raw, prefs, 0)} ${t("tiles.steps.title").toLowerCase()}`;
     if (key === "goal_distance") {
       return prefs.units === "metric" ? `${fmtNumber(raw / 1000, prefs, 1)} km` : `${fmtNumber(raw / 1609.344, prefs, 1)} mi`;
     }
-    if (key === "goal_sleep") return fmtDuration(raw * 60);
-    return fmtWeightKg(raw, prefs);
+    return fmtDuration(raw * 60);
   };
 
-  const openGoalEditor = (key: GoalKey) => {
+  useEffect(() => {
+    if (!editGoal) return;
     setGoalErr(null);
     setGoalFrom(today);
-    if (key === "goal_weight") {
+    if (editGoal === "goal_weight") {
       const cur = weightGoalOn(today);
-      setGoalWeightMin(cur ? String(Number(toUnitW(cur.min).toFixed(1))) : "");
-      setGoalWeightMax(cur ? String(Number(toUnitW(cur.max).toFixed(1))) : "");
-    } else if (key === "goal_sleep") {
-      const cur = goalOn(key, today);
+      setGoalWeightMin(cur ? String(Number((prefs.units === "metric" ? cur.min : cur.min * 2.20462).toFixed(1))) : "");
+      setGoalWeightMax(cur ? String(Number((prefs.units === "metric" ? cur.max : cur.max * 2.20462).toFixed(1))) : "");
+    } else if (editGoal === "goal_sleep") {
+      const cur = goalOn(editGoal, today);
       const m = cur ?? 480;
       setGoalSleepH(String(Math.floor(m / 60)));
       setGoalSleepM(String(m % 60));
-    } else if (key === "goal_distance") {
-      const cur = goalOn(key, today);
+    } else if (editGoal === "goal_distance") {
+      const cur = goalOn(editGoal, today);
       const m = cur ?? 8000;
       setGoalVal(prefs.units === "metric" ? String((m / 1000).toFixed(1)) : String((m / 1609.344).toFixed(1)));
     } else {
-      const cur = goalOn(key, today);
+      const cur = goalOn(editGoal, today);
       setGoalVal(cur != null ? String(cur) : "10000");
     }
+  }, [editGoal, today, prefs.units, goalOn, weightGoalOn]);
+
+  const openGoalEditor = (key: GoalKey) => {
     openModal(key);
   };
 
@@ -129,25 +126,43 @@ export default function SettingsPage() {
     if (editGoal === "goal_weight") {
       const minV = Number(goalWeightMin);
       const maxV = Number(goalWeightMax);
-      if (!isFinite(minV) || !isFinite(maxV) || minV <= 0 || maxV <= 0) return;
+      if (!goalWeightMin.trim() || !goalWeightMax.trim() || !isFinite(minV) || !isFinite(maxV) || minV <= 0 || maxV <= 0) {
+        setGoalErr(t("settings.goals.invalid_value"));
+        return;
+      }
       if (minV > maxV) {
         setGoalErr(t("settings.goals.invalid_range"));
         return;
       }
       const minKg = Number((prefs.units === "metric" ? minV : minV / 2.20462).toFixed(1));
       const maxKg = Number((prefs.units === "metric" ? maxV : maxV / 2.20462).toFixed(1));
+      if (minKg <= 0 || maxKg <= 0) {
+        setGoalErr(t("settings.goals.invalid_value"));
+        return;
+      }
       stored = JSON.stringify({ min: minKg, max: maxKg });
     } else if (editGoal === "goal_sleep") {
-      const mins = Number(goalSleepH) * 60 + Number(goalSleepM);
-      if (!isFinite(mins) || mins <= 0) return;
-      stored = String(Math.round(mins));
+      const h = Number(goalSleepH);
+      const m = Number(goalSleepM);
+      const mins = h * 60 + m;
+      if (!goalSleepH.trim() || !goalSleepM.trim() || !Number.isInteger(h) || !Number.isInteger(m) || h < 0 || m < 0 || m >= 60 || mins <= 0) {
+        setGoalErr(t("settings.goals.invalid_value"));
+        return;
+      }
+      stored = String(mins);
     } else if (editGoal === "goal_distance") {
       const v = Number(goalVal);
-      if (!isFinite(v) || v <= 0) return;
+      if (!goalVal.trim() || !isFinite(v) || v <= 0) {
+        setGoalErr(t("settings.goals.invalid_value"));
+        return;
+      }
       stored = String(Math.round(prefs.units === "metric" ? v * 1000 : v * 1609.344));
     } else {
       const v = Number(goalVal);
-      if (!isFinite(v) || v <= 0) return;
+      if (!goalVal.trim() || !isFinite(v) || v <= 0) {
+        setGoalErr(t("settings.goals.invalid_value"));
+        return;
+      }
       stored = String(Math.round(v));
     }
     try {
@@ -216,12 +231,18 @@ export default function SettingsPage() {
             {GOAL_KEYS.map(({ key, icon, labelKey }) => {
               const hist = history(key);
               const active = hist[0];
-              const cur = goalOn(key, today);
+              const curDisplay =
+                key === "goal_weight"
+                  ? (() => {
+                      const w = weightGoalOn(today);
+                      return w ? fmtWeightRange(w, prefs) : t("settings.goals.not_set");
+                    })()
+                  : fmtGoalVal(key, goalOn(key, today));
               return (
                 <Fragment key={key}>
                   <tr>
                     <td>{icon} {t(labelKey)}</td>
-                    <td>{key === "goal_weight" ? fmtWeightRange(weightGoalOn(today)) : fmtGoalVal(key, cur)}</td>
+                    <td>{curDisplay}</td>
                     <td>{active ? t("settings.goals.since_date", { date: fmtDate(active.validFrom, prefs) }) : "—"}</td>
                     <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       <button className="btn" onClick={() => openGoalEditor(key)}>{t("settings.goals.change")}</button>
@@ -236,7 +257,14 @@ export default function SettingsPage() {
                     hist.map((h, i) => (
                       <tr key={`${key}-${i}`} className="set-hist">
                         <td />
-                        <td>{key === "goal_weight" ? fmtWeightRange(parseWeightGoal(h.value)) : fmtGoalVal(key, Number(h.value))}</td>
+                        <td>
+                          {key === "goal_weight"
+                            ? (() => {
+                                const w = parseWeightGoal(h.value);
+                                return w ? fmtWeightRange(w, prefs) : t("settings.goals.not_set");
+                              })()
+                            : fmtGoalVal(key, Number(h.value))}
+                        </td>
                         <td>{fmtDate(h.validFrom, prefs)} {h.expiresAt ? `→ ${fmtDate(h.expiresAt, prefs)}` : ""}</td>
                         <td />
                       </tr>
@@ -301,10 +329,10 @@ export default function SettingsPage() {
                 <input type="number" step={editGoal === "goal_steps" ? "100" : "0.1"} value={goalVal} onChange={(e) => setGoalVal(e.target.value)} />
               </label>
             )}
-            <label>
-              {t("settings.goals.effective_from")}{" "}
-              <input type="date" max={today} value={goalFrom} onChange={(e) => setGoalFrom(e.target.value)} />
-            </label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span>{t("settings.goals.effective_from")}</span>
+              <DatePicker mode="date" value={goalFrom} max={today} ariaLabel={t("settings.goals.effective_from")} onConfirm={setGoalFrom} />
+            </div>
             {goalErr && <p className="error">{goalErr}</p>}
             <div className="set-actions">
               <button className="btn" onClick={closeModal}>{t("common.cancel")}</button>

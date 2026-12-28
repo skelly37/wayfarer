@@ -2,7 +2,7 @@ import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Responsiv
 import type { WeightPoint } from "../../api/types";
 import { t } from "../../i18n";
 import type { WeightGoalRange } from "../../settings/SettingsContext";
-import { dayOf, fmtAvg, fmtDate, fmtNumber, fmtTime, fmtWeightAvgKg, fmtWeightKg } from "../../utils/format";
+import { dayOf, fmtAvg, fmtDate, fmtNumber, fmtTime, fmtWeightAvgKg, fmtWeightKg, fmtWeightRange } from "../../utils/format";
 import type { Prefs } from "../../utils/format";
 import { Empty, GOAL_MET_COLOR, Shell, Stat, gridProps, mean, tooltipStyle, usePrefs } from "../_shared/common";
 import type { ModalContentProps, TileDefinition, TileProps } from "../types";
@@ -40,11 +40,6 @@ function withMovingAvg(pts: WeightPoint[], p: Prefs, lookback: WeightPoint[] = [
       ma: maKg != null ? Number(toUnit(maKg, p).toFixed(2)) : null,
     };
   });
-}
-
-function fmtTargetRange(target: WeightGoalRange, p: Prefs): string {
-  if (target.min === target.max) return fmtWeightKg(target.min, p);
-  return `${fmtAvg(toUnit(target.min, p), p, 1)}–${fmtAvg(toUnit(target.max, p), p, 1)} ${unitLabel(p)}`;
 }
 
 interface GoalEval {
@@ -192,8 +187,8 @@ function Tile({ size, data, onOpen }: TileProps) {
           {t("tiles.weight.trend_ma")}: <span className={statusCls}>{fmtWeightAvgKg(maKg, p)}</span>
         </div>
         <div className="tl-sub">
-          {target != null ? t("tiles.weight.target", { target: fmtTargetRange(target, p) }) : t("tiles.common.no_goal")}
-          {status != null && <span className={` ${statusCls}`}> • {fmtGoalStatus(status, p)}</span>}
+          {target != null ? t("tiles.weight.target", { target: fmtWeightRange(target, p) }) : t("tiles.common.no_goal")}
+          {status != null && <span className={statusCls || undefined}> • {fmtGoalStatus(status, p)}</span>}
         </div>
       </>
     );
@@ -230,7 +225,7 @@ function Tile({ size, data, onOpen }: TileProps) {
       <div className="tl-sub">
         {changeKg != null ? `${t("tiles.weight.change")}: ${(changeKg > 0 ? "+" : "") + fmtWeightKg(changeKg, p)}` : ""}
         {status != null && (
-          <span className={` ${statusCls}`}>
+          <span className={statusCls || undefined}>
             {changeKg != null ? " • " : ""}
             {fmtGoalStatus(status, p)}
           </span>

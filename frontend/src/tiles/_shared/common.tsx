@@ -77,11 +77,4 @@ export const Empty = () => <div className="tl-empty">{t("common.empty")}</div>;
 export const GOAL_MET_COLOR = "#34a853";
 export const GOAL_MISSED_COLOR = "#ea4335";
 
-export const tooltipStyle = {
-  background: "Canvas",
-  border: "1px solid var(--border)",
-  borderRadius: 8,
-  color: "CanvasText",
-};
-
-export const gridProps = { stroke: "#8884", strokeDasharray: "3 3" };
+export { gridProps, tooltipStyle } from "../../utils/charts";

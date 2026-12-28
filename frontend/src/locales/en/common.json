@@ -29,6 +29,14 @@
       "empty_state": "No tiles on your dashboard yet.",
       "placeholder_title": "Tile Placeholder ({size})",
       "resize_label": "Size"
+    },
+    "date_picker": {
+      "placeholder": "Select date",
+      "clear": "Clear",
+      "month": "Month",
+      "year": "Year",
+      "prev": "Previous",
+      "next": "Next"
     }
   }
 }

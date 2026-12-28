@@ -1,17 +1,8 @@
-import type { GoogleExerciseSummary, HeartRateZone, TrackPoint } from "../../api/types";
-import { HR_ZONE_COLOR, hrZoneForBpm, parseHrZones } from "../../utils/heartRate";
+import type { GoogleExerciseSummary, TrackPoint } from "../../api/types";
+import { hrZoneForBpm } from "../../utils/heartRate";
 import type { HrZone } from "../../utils/heartRate";
 
-export const ZONE_COLORS: Record<string, string> = HR_ZONE_COLOR;
-
-export type Zone = HrZone;
-
-/** Parse HR zones via shared parser (0–30 merged into LIGHT). */
-export function buildZones(raw: HeartRateZone[] | undefined): Zone[] {
-  return parseHrZones(raw);
-}
-
-export function zoneIndex(hr: number, zones: Zone[]): number {
+export function zoneIndex(hr: number, zones: HrZone[]): number {
   const z = hrZoneForBpm(hr, zones);
   if (!z) return 0;
   const idx = zones.indexOf(z);
@@ -21,7 +12,7 @@ export function zoneIndex(hr: number, zones: Zone[]): number {
 export function isStrengthTraining(ex: GoogleExerciseSummary): boolean {
   const ty = (ex.exerciseType || "").trim().toUpperCase();
   const dn = (ex.displayName || "").trim().toLowerCase();
-  return ty === "STRENGTH_TRAINING" || dn === "strength training";
+  return ty === "STRENGTH_TRAINING" || ty === "WEIGHTLIFTING" || dn === "strength training";
 }
 
 export interface Pt extends TrackPoint {
@@ -41,7 +32,7 @@ export function downsample<T>(arr: T[], max = 700): { item: T; i: number }[] {
 }
 
 /** seconds per zone (uses explicit bucket duration when available, else dt between TCX samples capped at 30s) */
-export function timeInZones(pts: Pt[], zones: Zone[]): number[] {
+export function timeInZones(pts: Pt[], zones: HrZone[]): number[] {
   const res = zones.map(() => 0);
   if (zones.length === 0 || pts.length === 0) return res;
   if (pts.some((p) => p.durSec != null)) {
@@ -123,7 +114,6 @@ export function fmtMinSec(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export { zonedToUtcIso } from "../../utils/format";
 export function timeOf(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }

@@ -22,6 +22,7 @@
 .tile-cell.drop-target .tile-body { outline-style: solid; background: #4285f422; }
 .tile-edit-bar { position: absolute; top: 4px; left: 4px; right: 4px; display: flex; gap: 4px; align-items: center; z-index: 2; }
 .tile-edit-bar .btn { padding: 2px 8px; background: Canvas; }
+.tile-edit-bar .tile-move-btn { display: none; }
 .tile-edit-bar .grow { flex: 1; }
 .tile-size-bar { position: absolute; bottom: 4px; left: 4px; right: 4px; display: flex; gap: 4px; justify-content: center; z-index: 2; }
 .tile-size-bar .btn { padding: 2px 8px; font-size: .75rem; background: Canvas; }
@@ -34,15 +35,17 @@
 .page-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
 .page-bar .spacer { flex: 1; }
 .page-bar .date-nav { display: flex; gap: 6px; align-items: center; }
-.page-bar input[type="date"], .page-bar input[type="month"] {
-  padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: inherit; font: inherit;
-}
 .page-bar .range-label { font-weight: 600; min-width: 9ch; text-align: center; }
 .preset-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .preset-switch button { border: 0; border-radius: 0; background: transparent; color: inherit; padding: 6px 12px; cursor: pointer; font: inherit; }
 .preset-switch button.active { background: var(--accent); color: #fff; }
 .custom-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.custom-range-field { display: inline-flex; align-items: center; gap: 6px; }
 .page-error { margin-bottom: 12px; }
+
+@media (hover: none), (pointer: coarse), (max-width: 1023px) {
+  .tile-edit-bar .tile-move-btn { display: inline-flex; }
+}
 
 @media (max-width: 1023px) {
   /* 4x1 banner reflows to 2x2 */

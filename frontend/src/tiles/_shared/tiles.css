@@ -35,13 +35,14 @@
 .tl-vitals.compact .tl-vital .n { font-size: 18px; }
 @media (max-width: 1023px) {
   .tl-vitals.h { grid-template-columns: 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  .tl-vitals.h .tl-vital { flex-direction: row; align-items: center; justify-content: space-between; }
+  .tl-vitals.h .tl-vital-val { align-items: flex-end; }
 }
 .tl-vital {
   display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--card);
 }
-.tl-vitals.v .tl-vital,
-.tl-vitals.h .tl-vital {
+.tl-vitals.v .tl-vital {
   flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
 }
 .tl-vitals.h .tl-vital { flex-direction: column; align-items: flex-start; justify-content: center; }
@@ -60,7 +61,8 @@
 .tl-badge.gps { border-color: #34a853; color: #34a853; }
 .tl-badge.training { border-color: #fbbc04; color: #b58900; }
 .tl-act .go { color: var(--muted); }
-.tl-act-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.tl-act-filters { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; }
+.tl .tl-act-filters { max-height: 54px; overflow-y: auto; }
 .tl-act-chip {
   font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 10px;
   border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer;

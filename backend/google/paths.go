@@ -30,11 +30,7 @@ func DailyRollUp(dataType string) string {
 }
 
 func Tcx(exerciseId string) string {
-	res, err := url.JoinPath(List("exercise"), exerciseId)
-	if err != nil {
-		panic(err)
-	}
-	return res + ":exportExerciseTcx"
+	return List("exercise") + "/" + url.PathEscape(exerciseId) + ":exportExerciseTcx"
 }
 
 // URL Params

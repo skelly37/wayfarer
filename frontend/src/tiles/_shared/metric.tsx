@@ -17,7 +17,8 @@ import {
 } from "recharts";
 import type { DailySummary, DayAggregate } from "../../api/types";
 import { t } from "../../i18n";
-import type { GoalKey } from "../../settings/SettingsContext";
+import type { NumericGoalKey } from "../../settings/SettingsContext";
+import { chartHoverIndex } from "../../utils/charts";
 import { fmtAvg, fmtDate, fmtNumber } from "../../utils/format";
 import type { Prefs } from "../../utils/format";
 import type { HomeTileData, ModalContentProps, SummariesTileData, TileDefinition, TileProps } from "../types";
@@ -42,7 +43,7 @@ import {
 /** Generic cumulative-metric tile (steps / distance). Native units: steps, or millimeters. */
 export interface MetricSpec {
   id: "steps" | "distance";
-  goalKey: GoalKey;
+  goalKey: NumericGoalKey;
   field: "stepsSoFar" | "distanceSoFar";
   dayVal: (d: DayAggregate) => number | null;
   goalToNative: (g: number) => number;
@@ -110,8 +111,11 @@ function CumChart({
         onMouseMove={
           onHoverHour
             ? (e) => {
-                const m = Number((e as { activeLabel?: number | string })?.activeLabel);
-                if (isFinite(m)) onHoverHour(m >= 1440 ? 23 : Math.floor(m / 60));
+                const di = chartHoverIndex(e, series.cum.length);
+                if (di != null) {
+                  const m = series.cum[di].m;
+                  onHoverHour(m >= 1440 ? 23 : Math.floor(m / 60));
+                }
               }
             : undefined
         }
@@ -170,9 +174,8 @@ function HourlyChart({
         onMouseMove={
           onHoverHour
             ? (e) => {
-                const raw = e?.activeTooltipIndex;
-                const di = raw != null && raw !== "" ? Number(raw) : NaN;
-                if (Number.isInteger(di) && series.hourly[di]) onHoverHour(series.hourly[di].h);
+                const di = chartHoverIndex(e, series.hourly.length);
+                if (di != null) onHoverHour(series.hourly[di].h);
               }
             : undefined
         }
@@ -295,7 +298,7 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
         <div className="tl-big">{spec.fmt(series.total, p)}</div>
         <div className="tl-sub">
           {goal != null ? t("tiles.common.goal", { goal: spec.fmt(gn, p) }) : t("tiles.common.no_goal")}
-          {big && pct != null && <span className={` ${goalCls}`}> • {Math.round(pct)}%</span>}
+          {big && pct != null && <span className={goalCls || undefined}> • {Math.round(pct)}%</span>}
         </div>
         {!big && <Progress pct={pct} />}
         {!big && <div className={`tl-sub ${goalCls}`}>{pct != null ? `${Math.round(pct)}%` : "—"}</div>}
@@ -308,13 +311,13 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
     const prev = sumStats(data.prevDays, spec, data.goalOn, p);
     const avgMet = st.avg != null && st.avgGoal != null ? st.avg >= st.avgGoal : null;
     const avgCls = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
-    const metCls = st.n === 0 ? "" : st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : "";
+    const metCls = st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : "") : "";
     return (
       <>
         <div className={`tl-big ${avgCls}`}>{spec.fmtAvg(st.avg, p)}</div>
         <div className="tl-sub">{t("tiles.common.daily_average")} • {t("tiles.common.total")}: {spec.fmt(st.n ? st.total : null, p)}</div>
         <Delta cur={st.avg} prev={prev.n ? prev.avg : null} />
-        <div className={`tl-sub ${metCls}`}>{t("tiles.common.goal_met_days", { met: st.met, total: st.n })}</div>
+        <div className={`tl-sub${metCls ? ` ${metCls}` : ""}`}>{t("tiles.common.goal_met_days", { met: st.met, total: st.n })}</div>
       </>
     );
   }
@@ -366,6 +369,7 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
     if (size === "2x2") {
       const avgMet = st.avg != null && st.avgGoal != null ? st.avg >= st.avgGoal : null;
       const avgCls = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
+      const metCls = st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : undefined) : undefined;
       return (
         <Shell title={t(titleKey)} size={size} onClick={onOpen}>
           <div className="tl-sub" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
@@ -374,7 +378,7 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
           </div>
           <div className="tl-sub" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
             <span>{t("tiles.common.total")}: {spec.fmt(st.n ? st.total : null, p)}</span>
-            <span className={st.n > 0 ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : undefined) : undefined}>
+            <span className={metCls}>
               {t("tiles.common.goal_met_days", { met: st.met, total: st.n })}
             </span>
           </div>
@@ -462,7 +466,7 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
           <Stat
             label={t("tiles.common.days_goal_met")}
             value={st.n ? `${st.met}/${st.n} (${fmtAvg((st.met / st.n) * 100, p, 2)}%)` : "—"}
-            valueClassName={st.n ? (st.met === st.n ? "goal-met" : "goal-missed") : undefined}
+            valueClassName={st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : undefined) : undefined}
           />
           <Stat
             label={t(spec.id === "steps" ? "tiles.common.best_day" : "tiles.distance.longest_day")}
