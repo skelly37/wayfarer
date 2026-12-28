@@ -1,7 +1,6 @@
 package google
 
 // TODO: better handling of errors, some logging, more info before panic
-// TODO: handle rate limiting (exp. backoff)
 
 import (
 	"bytes"
@@ -10,46 +9,127 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"iter"
+	"maps"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 	responses "wayfarer/google/responses"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func (c *GoogleClient) do(method string, endpoint string, body io.Reader, params url.Values) (*http.Response, error) {
-	fullURL, err := url.JoinPath(c.BaseURL, endpoint)
+const (
+	defaultHTTPTimeout    = 30 * time.Second
+	maxConcurrentRequests = 6
+	maxRetries            = 4
+	baseBackoff           = 500 * time.Millisecond
+	maxBackoff            = 8 * time.Second
+	maxRetryAfter         = 15 * time.Second
+)
+
+type UpstreamError struct {
+	Err error
+}
+
+func (e UpstreamError) Error() string { return e.Err.Error() }
+
+func (client *GoogleClient) do(method string, endpoint string, body io.Reader, params url.Values) (*http.Response, error) {
+	fullURL, err := url.JoinPath(client.BaseURL, endpoint)
 	if err != nil {
 		return nil, err
 	}
 
-	if c.TokenSource == nil {
+	if client.TokenSource == nil {
 		return nil, fmt.Errorf("no token source configured")
 	}
-	token, err := c.TokenSource(context.Background())
+	token, err := client.TokenSource(context.Background())
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequest(method, fullURL, body)
+	request, err := http.NewRequest(method, fullURL, body)
 	if err != nil {
 		return nil, err
 	}
 
 	if len(params) > 0 {
-		req.URL.RawQuery = params.Encode()
+		request.URL.RawQuery = params.Encode()
 	}
 
-	req.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Authorization", "Bearer "+token)
 
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Content-Type", "application/json")
 	}
 
-	req.URL.RawQuery = params.Encode()
+	return client.HTTPClient.Do(request)
+}
 
-	return c.HTTPClient.Do(req)
+func isRetryableStatus(status int) bool {
+	return status == http.StatusTooManyRequests ||
+		status == http.StatusInternalServerError ||
+		status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
+
+func retryDelay(attempt int, retryAfterHeader string) time.Duration {
+	if trimmed := strings.TrimSpace(retryAfterHeader); trimmed != "" {
+		if seconds, err := strconv.Atoi(trimmed); err == nil && seconds > 0 {
+			return min(time.Duration(seconds)*time.Second, maxRetryAfter)
+		}
+	}
+	base := min(baseBackoff<<attempt, maxBackoff)
+	half := base / 2
+	return half + rand.N(half+1)
+}
+
+func (client *GoogleClient) doAttempt(method string, endpoint string, bodyBytes []byte, params url.Values) ([]byte, int, string, error) {
+	if client.concurrencyLimiter != nil {
+		client.concurrencyLimiter <- struct{}{}
+		defer func() { <-client.concurrencyLimiter }()
+	}
+
+	var body io.Reader
+	if bodyBytes != nil {
+		body = bytes.NewReader(bodyBytes)
+	}
+	response, err := client.do(method, endpoint, body, params)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	responseBody, readErr := io.ReadAll(response.Body)
+	retryAfter := response.Header.Get("Retry-After")
+	status := response.StatusCode
+	if readErr != nil {
+		return nil, status, retryAfter, readErr
+	}
+	return responseBody, status, retryAfter, nil
+}
+
+func (client *GoogleClient) doWithRetry(method string, endpoint string, bodyBytes []byte, params url.Values) ([]byte, int, error) {
+	for attempt := range maxRetries + 1 {
+		responseBody, status, retryAfter, err := client.doAttempt(method, endpoint, bodyBytes, params)
+		if err != nil {
+			if attempt < maxRetries {
+				time.Sleep(retryDelay(attempt, retryAfter))
+				continue
+			}
+			return nil, status, err
+		}
+		if isRetryableStatus(status) && attempt < maxRetries {
+			time.Sleep(retryDelay(attempt, retryAfter))
+			continue
+		}
+		return responseBody, status, nil
+	}
+	return nil, 0, fmt.Errorf("%s %s exceeded retry attempts", method, endpoint)
 }
 
 type GoogleClient struct {
@@ -64,175 +144,225 @@ type GoogleClient struct {
 	SkipCache bool
 	// Refreshable? 90-day TTL : 5-minute TTL
 	Refreshable bool
+
+	concurrencyLimiter chan struct{}
 }
 
 func NewGoogleClient(baseURL string, pool *pgxpool.Pool) *GoogleClient {
 	return &GoogleClient{
-		BaseURL:    baseURL,
-		HTTPClient: &http.Client{},
-		DB:         pool,
+		BaseURL:            baseURL,
+		HTTPClient:         &http.Client{Timeout: defaultHTTPTimeout},
+		DB:                 pool,
+		concurrencyLimiter: make(chan struct{}, maxConcurrentRequests),
 	}
 }
 
-func (c *GoogleClient) ForUser(userID int64, tokenSource func(ctx context.Context) (string, error)) *GoogleClient {
-	client := *c
-	client.UserID = userID
-	client.TokenSource = tokenSource
-	return &client
+func (client *GoogleClient) ForUser(userID int64, tokenSource func(ctx context.Context) (string, error)) *GoogleClient {
+	cloned := *client
+	cloned.UserID = userID
+	cloned.TokenSource = tokenSource
+	return &cloned
 }
 
-func (c *GoogleClient) WithoutCache() *GoogleClient {
-	client := *c
-	client.SkipCache = true
-	return &client
+func (client *GoogleClient) WithoutCache() *GoogleClient {
+	cloned := *client
+	cloned.SkipCache = true
+	return &cloned
 }
 
-func (c *GoogleClient) WithRefreshable(refreshable bool) *GoogleClient {
-	client := *c
-	client.Refreshable = refreshable
-	return &client
+func (client *GoogleClient) WithRefreshable(refreshable bool) *GoogleClient {
+	cloned := *client
+	cloned.Refreshable = refreshable
+	return &cloned
 }
 
-func (c *GoogleClient) Get[T any](endpoint string, params url.Values) T {
+func (client *GoogleClient) Get[T any](endpoint string, params url.Values) T {
 	var result T
-	cacheKey := c.BuildCacheKey(http.MethodGet, endpoint, params, nil)
-	if cached, ok := c.ReadCache(cacheKey); ok {
+	cacheKey := client.BuildCacheKey(http.MethodGet, endpoint, params, nil)
+	if cached, ok := client.ReadCache(cacheKey); ok {
 		if err := json.Unmarshal([]byte(cached), &result); err == nil {
 			return result
 		}
 	}
 
-	resp, err := c.do(http.MethodGet, endpoint, nil, params)
+	responseBody, status, err := client.doWithRetry(http.MethodGet, endpoint, nil, params)
 	if err != nil {
-		panic("GET failed: " + err.Error())
+		panic(UpstreamError{Err: fmt.Errorf("GET %s failed: %w", endpoint, err)})
 	}
-	defer resp.Body.Close()
-
-	responseBody, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		panic(fmt.Sprintf("GET %s failed with status %d: %s", endpoint, resp.StatusCode, string(responseBody)))
+	if status < 200 || status >= 300 {
+		panic(UpstreamError{Err: fmt.Errorf("GET %s failed with status %d: %s", endpoint, status, string(responseBody))})
 	}
-	err = json.Unmarshal(responseBody, &result)
-	if err != nil {
-		panic("GET failed: " + err.Error())
+	if err := json.Unmarshal(responseBody, &result); err != nil {
+		panic(UpstreamError{Err: fmt.Errorf("GET %s decode failed: %w", endpoint, err)})
 	}
-	c.WriteCache(cacheKey, string(responseBody), c.Refreshable)
+	client.WriteCache(cacheKey, string(responseBody), client.Refreshable)
 	return result
 }
 
-func (c *GoogleClient) Post[T any](endpoint string, payload io.Reader, params url.Values) T {
+func (client *GoogleClient) Post[T any](endpoint string, payload io.Reader, params url.Values) T {
 	var bodyBytes []byte
-	var r io.Reader = payload
 	if payload != nil {
-		bodyBytes, _ = io.ReadAll(payload)
-		r = bytes.NewReader(bodyBytes)
+		var err error
+		bodyBytes, err = io.ReadAll(payload)
+		if err != nil {
+			panic(UpstreamError{Err: fmt.Errorf("POST %s read payload failed: %w", endpoint, err)})
+		}
 	}
 
 	var result T
-	cacheKey := c.BuildCacheKey(http.MethodPost, endpoint, params, bodyBytes)
-	if cached, ok := c.ReadCache(cacheKey); ok {
+	cacheKey := client.BuildCacheKey(http.MethodPost, endpoint, params, bodyBytes)
+	if cached, ok := client.ReadCache(cacheKey); ok {
 		if err := json.Unmarshal([]byte(cached), &result); err == nil {
 			return result
 		}
 	}
 
-	resp, err := c.do(http.MethodPost, endpoint, r, params)
+	responseBody, status, err := client.doWithRetry(http.MethodPost, endpoint, bodyBytes, params)
 	if err != nil {
-		panic("POST failed: " + err.Error())
+		panic(UpstreamError{Err: fmt.Errorf("POST %s failed: %w", endpoint, err)})
 	}
-	defer resp.Body.Close()
-
-	responseBody, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		panic(fmt.Sprintf("POST %s failed with status %d: %s", endpoint, resp.StatusCode, string(responseBody)))
+	if status < 200 || status >= 300 {
+		panic(UpstreamError{Err: fmt.Errorf("POST %s failed with status %d: %s", endpoint, status, string(responseBody))})
 	}
-	err = json.Unmarshal(responseBody, &result)
-	if err != nil {
-		panic("POST failed: " + err.Error())
+	if err := json.Unmarshal(responseBody, &result); err != nil {
+		panic(UpstreamError{Err: fmt.Errorf("POST %s decode failed: %w", endpoint, err)})
 	}
-	c.WriteCache(cacheKey, string(responseBody), c.Refreshable)
+	client.WriteCache(cacheKey, string(responseBody), client.Refreshable)
 	return result
 }
 
-func (c *GoogleClient) GetTcxRaw(exerciseId string) []byte {
+func (client *GoogleClient) GetTcxRaw(exerciseId string) []byte {
 	endpoint := Tcx(exerciseId)
 	params := TcxParams()
-	cacheKey := c.BuildCacheKey(http.MethodGet, endpoint, params, nil)
-	if cached, ok := c.ReadCache(cacheKey); ok {
+	cacheKey := client.BuildCacheKey(http.MethodGet, endpoint, params, nil)
+	if cached, ok := client.ReadCache(cacheKey); ok {
 		return []byte(cached)
 	}
 
-	resp, err := c.do(http.MethodGet, endpoint, nil, params)
+	responseBody, status, err := client.doWithRetry(http.MethodGet, endpoint, nil, params)
 	if err != nil {
-		panic("GET TCX failed: " + err.Error())
+		panic(UpstreamError{Err: fmt.Errorf("GET TCX %s failed: %w", endpoint, err)})
 	}
-	defer resp.Body.Close()
-
-	responseBody, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		panic(fmt.Sprintf("GET TCX %s failed with status %d: %s", endpoint, resp.StatusCode, string(responseBody)))
+	if status < 200 || status >= 300 {
+		panic(UpstreamError{Err: fmt.Errorf("GET TCX %s failed with status %d: %s", endpoint, status, string(responseBody))})
 	}
 
-	c.WriteCache(cacheKey, string(responseBody), true)
+	client.WriteCache(cacheKey, string(responseBody), true)
 	return responseBody
 }
 
-func (c *GoogleClient) GetTcx(exerciseId string) responses.ExerciseTcx {
-	raw := c.GetTcxRaw(exerciseId)
+func (client *GoogleClient) GetTcx(exerciseId string) responses.ExerciseTcx {
+	raw := client.GetTcxRaw(exerciseId)
 	var result responses.ExerciseTcx
 	if err := xml.Unmarshal(raw, &result); err != nil {
-		panic("GET TCX failed: " + err.Error())
+		panic(UpstreamError{Err: fmt.Errorf("GET TCX %s decode failed: %w", exerciseId, err)})
 	}
 	return result
 }
 
-func ListAll[T any](c *GoogleClient, endpoint string, baseParams url.Values) []T {
+func DateChunks(start, end time.Time, maxDays int) iter.Seq2[time.Time, time.Time] {
+	return func(yield func(time.Time, time.Time) bool) {
+		if maxDays <= 0 {
+			return
+		}
+		for chunkStart := start; chunkStart.Before(end); {
+			chunkEnd := chunkStart.AddDate(0, 0, maxDays)
+			if chunkEnd.After(end) {
+				chunkEnd = end
+			}
+			if !yield(chunkStart, chunkEnd) {
+				return
+			}
+			chunkStart = chunkEnd
+		}
+	}
+}
+
+func ListAll[T any](client *GoogleClient, endpoint string, baseParams url.Values) []T {
 	var all []T
 	token := ""
 	for {
-		params := make(url.Values, len(baseParams)+1)
-		for k, v := range baseParams {
-			params[k] = v
-		}
+		params := maps.Clone(baseParams)
 		if token != "" {
+			if params == nil {
+				params = url.Values{}
+			}
 			params.Set("pageToken", token)
 		}
-		resp := c.Get[responses.ListResponse[T]](endpoint, params)
-		all = append(all, resp.Points...)
-		if resp.NextPageToken == "" {
+		response := client.Get[responses.ListResponse[T]](endpoint, params)
+		all = append(all, response.Points...)
+		if response.NextPageToken == "" {
 			break
 		}
-		token = resp.NextPageToken
+		token = response.NextPageToken
 	}
 	return all
 }
 
-func DailyRollUpAll[T any](c *GoogleClient, endpoint string, start, end responses.Date) []T {
+func ListChunked[T any](
+	client *GoogleClient,
+	dataType string,
+	start, end time.Time,
+	maxDays int,
+	todayDate string,
+	buildFilter func(chunkStart, chunkEnd time.Time) string,
+) []T {
 	var all []T
-	token := ""
-	for {
-		resp := c.Post[responses.RollupResponse[T]](endpoint, DailyRollUpBodyPaged(start, end, token), nil)
-		all = append(all, resp.Points...)
-		if resp.NextPageToken == "" {
-			break
-		}
-		token = resp.NextPageToken
+	endpoint := List(dataType)
+	for chunkStart, chunkEnd := range DateChunks(start, end, maxDays) {
+		refreshable := chunkEnd.Format(time.DateOnly) <= todayDate
+		filter := buildFilter(chunkStart, chunkEnd)
+		points := ListAll[T](client.WithRefreshable(refreshable), endpoint, Filter(filter))
+		all = append(all, points...)
 	}
 	return all
 }
 
-func RollUpAll[T any](c *GoogleClient, endpoint string, start, end time.Time, windowSeconds int) []T {
+func DailyRollUpAll[T any](client *GoogleClient, endpoint string, start, end responses.Date) []T {
 	var all []T
 	token := ""
-	startStr := start.UTC().Format(time.RFC3339)
-	endStr := end.UTC().Format(time.RFC3339)
 	for {
-		resp := c.Post[responses.RollupResponse[T]](endpoint, RollUpBodyPaged(startStr, endStr, windowSeconds, token), nil)
-		all = append(all, resp.Points...)
-		if resp.NextPageToken == "" {
+		response := client.Post[responses.RollupResponse[T]](endpoint, DailyRollUpBodyPaged(start, end, token), nil)
+		all = append(all, response.Points...)
+		if response.NextPageToken == "" {
 			break
 		}
-		token = resp.NextPageToken
+		token = response.NextPageToken
+	}
+	return all
+}
+
+func toResponseDate(date time.Time) responses.Date {
+	return responses.Date{
+		Year:  int64(date.Year()),
+		Month: int64(date.Month()),
+		Day:   int64(date.Day()),
+	}
+}
+
+func DailyRollUpChunked[T any](client *GoogleClient, dataType string, start, end time.Time, maxDays int, todayDate string) []T {
+	var all []T
+	endpoint := DailyRollUp(dataType)
+	for chunkStart, chunkEnd := range DateChunks(start, end, maxDays) {
+		refreshable := chunkEnd.Format(time.DateOnly) <= todayDate
+		points := DailyRollUpAll[T](client.WithRefreshable(refreshable), endpoint, toResponseDate(chunkStart), toResponseDate(chunkEnd))
+		all = append(all, points...)
+	}
+	return all
+}
+
+func RollUpAll[T any](client *GoogleClient, endpoint string, start, end time.Time, windowSeconds int) []T {
+	var all []T
+	token := ""
+	startTime := start.UTC().Format(time.RFC3339)
+	endTime := end.UTC().Format(time.RFC3339)
+	for {
+		response := client.Post[responses.RollupResponse[T]](endpoint, RollUpBodyPaged(startTime, endTime, windowSeconds, token), nil)
+		all = append(all, response.Points...)
+		if response.NextPageToken == "" {
+			break
+		}
+		token = response.NextPageToken
 	}
 	return all
 }

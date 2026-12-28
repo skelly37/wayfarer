@@ -75,7 +75,7 @@ func loadPreset(ctx context.Context, db *connection.DBClient, currentUserID, pre
 	preset.Components = []responses.PresetComponent{}
 	for rows.Next() {
 		var component responses.PresetComponent
-		if err := rows.Scan(&component.ID, &component.ExerciseNameID, &component.ExerciseName, &component.SeqOrder, &component.SupersetGroup); err != nil {
+		if err := rows.Scan(&component.ID, &component.ExerciseNameID, &component.ExerciseName, &component.SequenceOrder, &component.SupersetGroup); err != nil {
 			return nil, err
 		}
 		preset.Components = append(preset.Components, component)
@@ -87,7 +87,7 @@ func replacePresetComponents(ctx context.Context, db *connection.DBClient, curre
 	if _, err := db.Pool.Exec(ctx, `DELETE FROM training_presets_component WHERE training_preset_id=$1`, presetID); err != nil {
 		return err
 	}
-	for i, component := range components {
+	for idx, component := range components {
 		var supersetGroup *int
 		if component.SupersetGroup != nil && *component.SupersetGroup > 0 {
 			supersetGroup = component.SupersetGroup
@@ -95,7 +95,7 @@ func replacePresetComponents(ctx context.Context, db *connection.DBClient, curre
 		if _, err := db.Pool.Exec(ctx,
 			`INSERT INTO training_presets_component (training_preset_id, exercise_name_id, seq_order, superset_group)
 			 SELECT $1, id, $2, $3 FROM training_exercise_names WHERE id=$4 AND user_id=$5`,
-			presetID, i+1, supersetGroup, component.ExerciseNameID, currentUserID); err != nil {
+			presetID, idx+1, supersetGroup, component.ExerciseNameID, currentUserID); err != nil {
 			return err
 		}
 	}
@@ -369,7 +369,7 @@ func GymPresets(db *connection.DBClient) http.HandlerFunc {
 				for componentRows.Next() {
 					var presetID int64
 					var component responses.PresetComponent
-					if err := componentRows.Scan(&presetID, &component.ID, &component.ExerciseNameID, &component.ExerciseName, &component.SeqOrder, &component.SupersetGroup); err == nil {
+					if err := componentRows.Scan(&presetID, &component.ID, &component.ExerciseNameID, &component.ExerciseName, &component.SequenceOrder, &component.SupersetGroup); err == nil {
 						if idx, ok := presetIndexByID[presetID]; ok {
 							items[idx].Components = append(items[idx].Components, component)
 						}

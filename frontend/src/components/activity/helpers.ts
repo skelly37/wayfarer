@@ -2,98 +2,106 @@ import type { GoogleExerciseSummary, TrackPoint } from "../../api/types";
 import { hrZoneForBpm } from "../../utils/heartRate";
 import type { HrZone } from "../../utils/heartRate";
 
-export function zoneIndex(hr: number, zones: HrZone[]): number {
-  const z = hrZoneForBpm(hr, zones);
-  if (!z) return 0;
-  const idx = zones.indexOf(z);
-  return idx >= 0 ? idx : 0;
+export function zoneIndex(bpm: number, zones: HrZone[]): number {
+  const zone = hrZoneForBpm(bpm, zones);
+  if (!zone) return 0;
+  const index = zones.indexOf(zone);
+  return index >= 0 ? index : 0;
 }
 
-export function isStrengthTraining(ex: GoogleExerciseSummary): boolean {
-  const ty = (ex.exerciseType || "").trim().toUpperCase();
-  const dn = (ex.displayName || "").trim().toLowerCase();
-  return ty === "STRENGTH_TRAINING" || ty === "WEIGHTLIFTING" || dn === "strength training";
+export function isStrengthTraining(exercise: GoogleExerciseSummary): boolean {
+  const exerciseType = (exercise.exerciseType || "").trim().toUpperCase();
+  const displayName = (exercise.displayName || "").trim().toLowerCase();
+  return exerciseType === "STRENGTH_TRAINING" || exerciseType === "WEIGHTLIFTING" || displayName === "strength training";
 }
 
-export interface Pt extends TrackPoint {
+export interface TimedTrackPoint extends TrackPoint {
   ms: number;
-  durSec?: number;
+  durationSec?: number;
   minHr?: number;
   maxHr?: number;
 }
-export const toPts = (pts: TrackPoint[]): Pt[] => pts.map((p) => ({ ...p, ms: new Date(p.time).getTime() }));
 
-export function downsample<T>(arr: T[], max = 700): { item: T; i: number }[] {
-  const step = Math.max(1, Math.ceil(arr.length / max));
-  const out: { item: T; i: number }[] = [];
-  for (let i = 0; i < arr.length; i += step) out.push({ item: arr[i], i });
-  if (arr.length && out[out.length - 1].i !== arr.length - 1) out.push({ item: arr[arr.length - 1], i: arr.length - 1 });
-  return out;
+export const toTimedTrackPoints = (points: TrackPoint[]): TimedTrackPoint[] =>
+  points.map((point) => ({ ...point, ms: new Date(point.time).getTime() }));
+
+export function downsample<T>(items: T[], max = 700): { item: T; i: number }[] {
+  const step = Math.max(1, Math.ceil(items.length / max));
+  const result: { item: T; i: number }[] = [];
+  for (let index = 0; index < items.length; index += step) result.push({ item: items[index], i: index });
+  if (items.length && result[result.length - 1].i !== items.length - 1) {
+    result.push({ item: items[items.length - 1], i: items.length - 1 });
+  }
+  return result;
 }
 
-/** seconds per zone (uses explicit bucket duration when available, else dt between TCX samples capped at 30s) */
-export function timeInZones(pts: Pt[], zones: HrZone[]): number[] {
-  const res = zones.map(() => 0);
-  if (zones.length === 0 || pts.length === 0) return res;
-  if (pts.some((p) => p.durSec != null)) {
-    for (const p of pts) {
-      if (!(p.hr > 0)) continue;
-      res[zoneIndex(p.hr, zones)] += p.durSec ?? 60;
+/** seconds per zone (uses explicit bucket duration when available, else delta between TCX samples capped at 30s) */
+export function timeInZones(points: TimedTrackPoint[], zones: HrZone[]): number[] {
+  const totals = zones.map(() => 0);
+  if (zones.length === 0 || points.length === 0) return totals;
+  if (points.some((point) => point.durationSec != null)) {
+    for (const point of points) {
+      if (!(point.heartRate > 0)) continue;
+      totals[zoneIndex(point.heartRate, zones)] += point.durationSec ?? 60;
     }
-    return res;
+    return totals;
   }
-  for (let i = 0; i < pts.length - 1; i++) {
-    if (!(pts[i].hr > 0)) continue;
-    const dt = Math.min(30, Math.max(0, (pts[i + 1].ms - pts[i].ms) / 1000));
-    res[zoneIndex(pts[i].hr, zones)] += dt;
+  for (let index = 0; index < points.length - 1; index++) {
+    if (!(points[index].heartRate > 0)) continue;
+    const deltaSec = Math.min(30, Math.max(0, (points[index + 1].ms - points[index].ms) / 1000));
+    totals[zoneIndex(points[index].heartRate, zones)] += deltaSec;
   }
-  return res;
+  return totals;
 }
 
-export function hrStats(pts: Pt[]) {
-  const v = pts.map((p) => p.hr).filter((h) => h > 0);
-  if (!v.length) return null;
-  return { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) };
+export function heartRateStats(points: TimedTrackPoint[]) {
+  const values = points.map((point) => point.heartRate).filter((bpm) => bpm > 0);
+  if (!values.length) return null;
+  return {
+    avg: values.reduce((total, value) => total + value, 0) / values.length,
+    min: Math.min(...values),
+    max: Math.max(...values),
+  };
 }
 
-export function elevStats(pts: Pt[], googleGainMm: number | null | undefined) {
-  const v = pts.map((p) => p.altitude);
-  if (!v.length || v.every((a) => !a)) return null;
+export function elevationStats(points: TimedTrackPoint[], googleGainMm: number | null | undefined) {
+  const altitudes = points.map((point) => point.altitude);
+  if (!altitudes.length || altitudes.every((altitude) => !altitude)) return null;
   let gain = 0;
-  let ref = v[0];
-  for (const a of v) {
-    if (a - ref >= 3) {
-      gain += a - ref;
-      ref = a;
-    } else if (a < ref) ref = a;
+  let reference = altitudes[0];
+  for (const altitude of altitudes) {
+    if (altitude - reference >= 3) {
+      gain += altitude - reference;
+      reference = altitude;
+    } else if (altitude < reference) reference = altitude;
   }
   if (googleGainMm != null && googleGainMm > 0) gain = googleGainMm / 1000;
-  let maxIdx = v.indexOf(Math.max(...v));
-  let bestAlt = -Infinity;
+  let maxIdx = altitudes.indexOf(Math.max(...altitudes));
+  let bestAltitude = -Infinity;
   let gpsMaxIdx = -1;
-  pts.forEach((p, i) => {
-    if ((p.latitude !== 0 || p.longitude !== 0) && p.altitude > bestAlt) {
-      bestAlt = p.altitude;
-      gpsMaxIdx = i;
+  points.forEach((point, index) => {
+    if ((point.latitude !== 0 || point.longitude !== 0) && point.altitude > bestAltitude) {
+      bestAltitude = point.altitude;
+      gpsMaxIdx = index;
     }
   });
   if (gpsMaxIdx >= 0) maxIdx = gpsMaxIdx;
-  return { start: v[0], min: Math.min(...v), max: v[maxIdx], maxIdx, gain };
+  return { start: altitudes[0], min: Math.min(...altitudes), max: altitudes[maxIdx], maxIdx, gain };
 }
 
-export function activeSeconds(g: GoogleExerciseSummary): { total: number; active: number } {
-  const start = new Date(g.interval.startTime).getTime();
-  const end = new Date(g.interval.endTime).getTime();
+export function activeSeconds(exercise: GoogleExerciseSummary): { total: number; active: number } {
+  const start = new Date(exercise.interval.startTime).getTime();
+  const end = new Date(exercise.interval.endTime).getTime();
   const total = Math.max(0, (end - start) / 1000);
   let paused = 0;
   let pauseAt: number | null = null;
-  const evs = [...(g.exerciseEvents ?? [])].sort((a, b) => a.eventTime.localeCompare(b.eventTime));
-  for (const e of evs) {
-    const ty = (e.exerciseEventType || "").toUpperCase();
-    const ms = new Date(e.eventTime).getTime();
-    if (ty.includes("PAUSE") && pauseAt == null) pauseAt = ms;
-    else if (ty.includes("RESUME") && pauseAt != null) {
-      paused += (ms - pauseAt) / 1000;
+  const events = [...(exercise.exerciseEvents ?? [])].sort((a, b) => a.eventTime.localeCompare(b.eventTime));
+  for (const event of events) {
+    const eventType = (event.exerciseEventType || "").toUpperCase();
+    const timestampMs = new Date(event.eventTime).getTime();
+    if (eventType.includes("PAUSE") && pauseAt == null) pauseAt = timestampMs;
+    else if (eventType.includes("RESUME") && pauseAt != null) {
+      paused += (timestampMs - pauseAt) / 1000;
       pauseAt = null;
     }
   }
@@ -101,19 +109,25 @@ export function activeSeconds(g: GoogleExerciseSummary): { total: number; active
   return { total, active: Math.max(0, total - paused) };
 }
 
-export function fmtHms(sec: number | null | undefined): string {
-  if (sec == null || !isFinite(sec)) return "—";
-  const s = Math.round(sec);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  return `${h > 0 ? h + "h " : ""}${h > 0 ? String(m).padStart(2, "0") : m}m ${String(ss).padStart(2, "0")}s`;
-}
-export function fmtMinSec(sec: number): string {
-  const s = Math.round(sec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export function formatHoursMinutesSeconds(seconds: number | null | undefined): string {
+  if (seconds == null || !isFinite(seconds)) return "—";
+  const totalSeconds = Math.round(seconds);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${hours > 0 ? hours + "h " : ""}${hours > 0 ? String(minutes).padStart(2, "0") : minutes}m ${String(remainingSeconds).padStart(2, "0")}s`;
 }
 
-export function timeOf(iso: string, tz: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+export function formatMinutesSeconds(seconds: number): string {
+  const totalSeconds = Math.round(seconds);
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
+export function timeOf(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
 }

@@ -18,7 +18,7 @@ import type { DayAggregate, DailySummary, HeartRateReading } from "../../api/typ
 import { ZoneBar, ZoneChips, ZoneTable } from "../../components/hr/HeartRateZones";
 import { t } from "../../i18n";
 import { useSettings } from "../../settings/SettingsContext";
-import { addDays, fmtAvg, fmtDate, fmtDuration, fmtNumber, fmtTime, zonedToUtcIso } from "../../utils/format";
+import { addDays, formatAverage, formatDate, formatDuration, formatNumber, formatTime, zonedToUtcIso } from "../../utils/format";
 import { HR_COLOR, HR_ZONE_COLOR, HR_ZONE_ORDER, hrZoneForBpm, parseHrZones } from "../../utils/heartRate";
 import type { HrZone } from "../../utils/heartRate";
 import { Empty, Shell, Stat, gridProps, mean, tooltipStyle } from "../_shared/common";
@@ -37,34 +37,34 @@ interface Stats {
   hasData: boolean;
 }
 
-function homeStats(s: DailySummary | null, dateStr?: string, tz?: string): Stats {
-  const allReadings = (s?.heartRate?.readings ?? []).filter((r) => r.average > 0);
+function homeStats(summary: DailySummary | null, dateStr?: string, timezone?: string): Stats {
+  const allReadings = (summary?.heartRate?.readings ?? []).filter((reading) => reading.average > 0);
   let readings = allReadings;
-  if (dateStr && tz) {
-    const dayStartMs = Date.parse(zonedToUtcIso(dateStr, "00:00", tz));
-    const dayEndMs = Date.parse(zonedToUtcIso(addDays(dateStr, 1), "00:00", tz));
-    readings = allReadings.filter((r) => {
-      const startMs = new Date(r.start).getTime();
+  if (dateStr && timezone) {
+    const dayStartMs = Date.parse(zonedToUtcIso(dateStr, "00:00", timezone));
+    const dayEndMs = Date.parse(zonedToUtcIso(addDays(dateStr, 1), "00:00", timezone));
+    readings = allReadings.filter((reading) => {
+      const startMs = new Date(reading.start).getTime();
       return isFinite(startMs) && startMs >= dayStartMs && startMs < dayEndMs;
     });
   }
-  const zones = parseHrZones(s?.heartRate?.zones);
+  const zones = parseHrZones(summary?.heartRate?.zones);
   const zoneSec: Record<string, number> = {};
   let totalSec = 0;
-  for (const r of readings) {
-    const dur = (new Date(r.end).getTime() - new Date(r.start).getTime()) / 1000;
-    const sec = isFinite(dur) && dur > 0 ? dur : 300;
-    totalSec += sec;
-    const z = hrZoneForBpm(r.average, zones);
-    if (z) zoneSec[z.type] = (zoneSec[z.type] ?? 0) + sec;
+  for (const reading of readings) {
+    const duration = (new Date(reading.end).getTime() - new Date(reading.start).getTime()) / 1000;
+    const seconds = isFinite(duration) && duration > 0 ? duration : 300;
+    totalSec += seconds;
+    const zone = hrZoneForBpm(reading.average, zones);
+    if (zone) zoneSec[zone.type] = (zoneSec[zone.type] ?? 0) + seconds;
   }
-  const mins = readings.map((r) => r.min).filter((x) => x > 0);
-  const maxs = readings.map((r) => r.max).filter((x) => x > 0);
+  const mins = readings.map((reading) => reading.min).filter((value) => value > 0);
+  const maxs = readings.map((reading) => reading.max).filter((value) => value > 0);
   return {
-    avg: mean(readings.map((r) => r.average)),
-    min: s?.heartRate?.min || (mins.length ? Math.min(...mins) : null),
-    max: s?.heartRate?.max || (maxs.length ? Math.max(...maxs) : null),
-    rhr: s?.dailyVitals?.restingHeartRate || null,
+    avg: mean(readings.map((reading) => reading.average)),
+    min: summary?.heartRate?.min || (mins.length ? Math.min(...mins) : null),
+    max: summary?.heartRate?.max || (maxs.length ? Math.max(...maxs) : null),
+    rhr: summary?.dailyVitals?.restingHeartRate || null,
     zoneSec,
     totalSec,
     zones,
@@ -74,34 +74,34 @@ function homeStats(s: DailySummary | null, dateStr?: string, tz?: string): Stats
 }
 
 function periodStats(days: DayAggregate[]) {
-  const hr = days.map((d) => d.heartRate).filter((h): h is NonNullable<DayAggregate["heartRate"]> => !!h);
+  const heartRates = days.map((day) => day.heartRate).filter((item): item is NonNullable<DayAggregate["heartRate"]> => !!item);
   const zoneSec: Record<string, number> = {};
-  for (const h of hr) {
-    for (const [k, v] of Object.entries(h.zoneSec ?? {})) {
-      const norm = k === "BELOW" ? "LIGHT" : k;
-      zoneSec[norm] = (zoneSec[norm] ?? 0) + (v || 0);
+  for (const heartRate of heartRates) {
+    for (const [zoneKey, seconds] of Object.entries(heartRate.zoneSeconds ?? {})) {
+      const normalized = zoneKey === "BELOW" ? "LIGHT" : zoneKey;
+      zoneSec[normalized] = (zoneSec[normalized] ?? 0) + (seconds || 0);
     }
   }
-  const mins = hr.map((h) => h.min).filter((x): x is number => x != null && x > 0);
-  const maxs = hr.map((h) => h.max).filter((x): x is number => x != null && x > 0);
-  const rhrs = hr.map((h) => h.resting).filter((x): x is number => x != null && x > 0);
-  const avgs = hr.map((h) => h.avg).filter((x): x is number => x != null && isFinite(x));
+  const mins = heartRates.map((item) => item.min).filter((value): value is number => value != null && value > 0);
+  const maxs = heartRates.map((item) => item.max).filter((value): value is number => value != null && value > 0);
+  const restingValues = heartRates.map((item) => item.resting).filter((value): value is number => value != null && value > 0);
+  const avgValues = heartRates.map((item) => item.average).filter((value): value is number => value != null && isFinite(value));
   return {
-    rhr: mean(rhrs),
-    avg: mean(avgs),
+    rhr: mean(restingValues),
+    avg: mean(avgValues),
     min: mins.length ? Math.min(...mins) : null,
     max: maxs.length ? Math.max(...maxs) : null,
     zoneSec,
-    totalSec: Object.values(zoneSec).reduce((a, b) => a + b, 0),
-    hasData: hr.length > 0,
+    totalSec: Object.values(zoneSec).reduce((total, seconds) => total + seconds, 0),
+    hasData: heartRates.length > 0,
   };
 }
 
-function CompactStat({ l, v }: { l: string; v: string }) {
+function CompactStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="hr-stat">
-      <span className="l">{l}</span>
-      <span className="v">{v}</span>
+    <div className="heart-rate-stat">
+      <span className="heart-rate-stat-label">{label}</span>
+      <span className="heart-rate-stat-value">{value}</span>
     </div>
   );
 }
@@ -113,7 +113,7 @@ interface DayChartPoint {
   isolated?: boolean;
 }
 
-function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: string | null; fixed?: boolean }) {
+function DayChart({ stats, date, hover, fixed }: { stats: Stats; date: string; hover: string | null; fixed?: boolean }) {
   const { prefs } = useSettings();
   const dayStartMs = Date.parse(zonedToUtcIso(date, "00:00", prefs.timezone));
   const dayEndMs = Date.parse(zonedToUtcIso(addDays(date, 1), "00:00", prefs.timezone));
@@ -129,7 +129,7 @@ function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: 
   );
 
   const data = useMemo<DayChartPoint[]>(() => {
-    const valid = st.readings
+    const valid = stats.readings
       .map((r) => ({
         startMs: new Date(r.start).getTime(),
         endMs: new Date(r.end).getTime(),
@@ -158,65 +158,65 @@ function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: 
       }
     }
     return out;
-  }, [st.readings, dayStartMs, dayEndMs]);
+  }, [stats.readings, dayStartMs, dayEndMs]);
 
   const nonNull = data.filter((d): d is DayChartPoint & { avg: number; band: [number, number] } => d.avg != null && d.band != null);
   if (!nonNull.length) return <Empty />;
-  const lo = Math.min(...nonNull.map((d) => d.band[0]));
-  const hi = Math.max(...nonNull.map((d) => d.band[1]));
-  const domain: [number, number] = [Math.max(30, Math.floor(lo / 10) * 10 - 10), Math.ceil(hi / 10) * 10 + 10];
-  const fmtT = (v: number) => fmtTime(new Date(v).toISOString(), prefs);
+  const minBpm = Math.min(...nonNull.map((d) => d.band[0]));
+  const maxBpm = Math.max(...nonNull.map((d) => d.band[1]));
+  const domain: [number, number] = [Math.max(30, Math.floor(minBpm / 10) * 10 - 10), Math.ceil(maxBpm / 10) * 10 + 10];
+  const formatPointTime = (value: number) => formatTime(new Date(value).toISOString(), prefs);
   return (
-    <div className={`hr-chart${fixed ? " fixed" : ""}`}>
+    <div className={`heart-rate-chart${fixed ? " is-fixed" : ""}`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
-          <XAxis dataKey="t" type="number" scale="time" domain={[dayStartMs, dayEndMs]} ticks={ticks} tickFormatter={fmtT} tick={{ fontSize: 11 }} />
+          <XAxis dataKey="t" type="number" scale="time" domain={[dayStartMs, dayEndMs]} ticks={ticks} tickFormatter={formatPointTime} tick={{ fontSize: 11 }} />
           <YAxis domain={domain} width={34} tick={{ fontSize: 11 }} allowDataOverflow />
           <Tooltip
             contentStyle={tooltipStyle}
-            labelFormatter={(v) => fmtT(Number(v))}
-            formatter={(v, name) => {
-              if (v == null) return ["—", ""];
-              return Array.isArray(v)
-                ? [`${fmtNumber(v[0], prefs, 0)}–${fmtNumber(v[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
-                : [`${fmtAvg(Number(v), prefs)} ${t("tiles_hr.bpm")}`, name === "avg" ? t("tiles_hr.avg") : String(name)];
+            labelFormatter={(value) => formatPointTime(Number(value))}
+            formatter={(value, name) => {
+              if (value == null) return ["—", ""];
+              return Array.isArray(value)
+                ? [`${formatNumber(value[0], prefs, 0)}–${formatNumber(value[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
+                : [`${formatAverage(Number(value), prefs)} ${t("tiles_hr.bpm")}`, name === "avg" ? t("tiles_hr.avg") : String(name)];
             }}
           />
-          {st.zones.map((z) => {
-            const y1 = Math.max(domain[0], z.min);
-            const y2 = z.max != null ? Math.min(z.max, domain[1]) : domain[1];
+          {stats.zones.map((zone) => {
+            const y1 = Math.max(domain[0], zone.min);
+            const y2 = zone.max != null ? Math.min(zone.max, domain[1]) : domain[1];
             if (y2 <= y1) return null;
             return (
               <ReferenceArea
-                key={`a${z.type}`}
+                key={`a${zone.type}`}
                 y1={y1}
                 y2={y2}
-                fill={z.color}
-                fillOpacity={hover === z.type ? 0.32 : 0.06}
+                fill={zone.color}
+                fillOpacity={hover === zone.type ? 0.32 : 0.06}
                 ifOverflow="hidden"
               />
             );
           })}
-          {st.zones
-            .filter((z) => z.min >= domain[0] && z.min <= domain[1])
-            .map((z) => (
+          {stats.zones
+            .filter((zone) => zone.min >= domain[0] && zone.min <= domain[1])
+            .map((zone) => (
               <ReferenceLine
-                key={`l${z.type}`}
-                y={z.min}
-                stroke={z.color}
+                key={`l${zone.type}`}
+                y={zone.min}
+                stroke={zone.color}
                 strokeDasharray="4 3"
-                strokeWidth={hover === z.type ? 2.5 : 1}
+                strokeWidth={hover === zone.type ? 2.5 : 1}
                 ifOverflow="hidden"
                 label={{
-                  value: fixed ? `${z.label} ${z.min}` : String(z.min),
+                  value: fixed ? `${zone.label} ${zone.min}` : String(zone.min),
                   position: "insideTopLeft",
                   fontSize: 10,
-                  fill: z.color,
+                  fill: zone.color,
                 }}
               />
             ))}
-          <Area dataKey="band" stroke="none" fill={HR_COLOR} fillOpacity={0.22} connectNulls={false} isAnimationActive={false} />
+          <Area dataKey="band" stroke={HR_COLOR} strokeWidth={0} fill={HR_COLOR} fillOpacity={0.22} connectNulls={false} isAnimationActive={false} />
           <Line
             dataKey="avg"
             stroke={HR_COLOR}
@@ -231,14 +231,14 @@ function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: 
               )
             }
           />
-          {st.avg != null && (
+          {stats.avg != null && (
             <ReferenceLine
-              y={st.avg}
+              y={stats.avg}
               stroke="currentColor"
               strokeOpacity={0.65}
               strokeDasharray="2 2"
               label={{
-                value: `${t("tiles_hr.avg")} ${fmtAvg(st.avg, prefs)}`,
+                value: `${t("tiles_hr.avg")} ${formatAverage(stats.avg, prefs)}`,
                 fontSize: 10,
                 position: "insideTopRight",
                 fill: "currentColor",
@@ -251,14 +251,14 @@ function DayChart({ st, date, hover, fixed }: { st: Stats; date: string; hover: 
   );
 }
 
-function HrDelta({ cur, prev, unit = "" }: { cur: number | null; prev: number | null; unit?: string }) {
+function HrDelta({ current, previous, unit = "" }: { current: number | null; previous: number | null; unit?: string }) {
   const { prefs } = useSettings();
-  if (cur == null || prev == null) return null;
-  const d = cur - prev;
-  const rounded = Math.abs(d) < 0.005 ? 0 : d;
-  const formatted = rounded === 0 ? "0" : `${rounded > 0 ? "+" : "-"}${fmtAvg(Math.abs(rounded), prefs, 2)}`;
+  if (current == null || previous == null) return null;
+  const delta = current - previous;
+  const rounded = Math.abs(delta) < 0.005 ? 0 : delta;
+  const formatted = rounded === 0 ? "0" : `${rounded > 0 ? "+" : "-"}${formatAverage(Math.abs(rounded), prefs, 2)}`;
   return (
-    <div className={`hr-delta ${rounded > 0 ? "up" : rounded < 0 ? "down" : ""}`}>
+    <div className={`heart-rate-delta ${rounded > 0 ? "is-up" : rounded < 0 ? "is-down" : ""}`}>
       {rounded > 0 ? "▲ " : rounded < 0 ? "▼ " : "= "}
       {formatted}
       {unit} {t("tiles_hr.vsPrev")}
@@ -268,30 +268,30 @@ function HrDelta({ cur, prev, unit = "" }: { cur: number | null; prev: number | 
 
 function TrendChart({ days, fixed }: { days: DayAggregate[]; fixed?: boolean }) {
   const { prefs } = useSettings();
-  const data = days.map((d) => ({
-    day: d.date,
-    rhr: d.heartRate?.resting || null,
-    avg: d.heartRate?.avg ?? null,
-    band: d.heartRate?.min && d.heartRate?.max ? ([d.heartRate.min, d.heartRate.max] as [number, number]) : null,
+  const data = days.map((day) => ({
+    day: day.date,
+    rhr: day.heartRate?.resting || null,
+    avg: day.heartRate?.average ?? null,
+    band: day.heartRate?.min && day.heartRate?.max ? ([day.heartRate.min, day.heartRate.max] as [number, number]) : null,
   }));
-  if (!data.some((d) => d.rhr != null || d.avg != null)) return <Empty />;
+  if (!data.some((entry) => entry.rhr != null || entry.avg != null)) return <Empty />;
   return (
-    <div className={`hr-chart${fixed ? " fixed" : ""}`}>
+    <div className={`heart-rate-chart${fixed ? " is-fixed" : ""}`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
-          <XAxis dataKey="day" tickFormatter={(d) => fmtDate(d, prefs, { year: undefined })} tick={{ fontSize: 11 }} minTickGap={24} />
-          <YAxis domain={["dataMin - 5", "dataMax + 5"]} width={34} tick={{ fontSize: 11 }} tickFormatter={(v) => String(Math.round(v))} />
+          <XAxis dataKey="day" tickFormatter={(day) => formatDate(day, prefs, { year: undefined })} tick={{ fontSize: 11 }} minTickGap={24} />
+          <YAxis domain={["dataMin - 5", "dataMax + 5"]} width={34} tick={{ fontSize: 11 }} tickFormatter={(value) => String(Math.round(value))} />
           <Tooltip
             contentStyle={tooltipStyle}
-            labelFormatter={(d) => fmtDate(String(d), prefs)}
-            formatter={(v, n) =>
-              Array.isArray(v)
-                ? [`${fmtNumber(v[0], prefs, 0)}–${fmtNumber(v[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
-                : [`${fmtAvg(Number(v), prefs)} ${t("tiles_hr.bpm")}`, n === "rhr" ? t("tiles_hr.rhr") : t("tiles_hr.avg")]
+            labelFormatter={(day) => formatDate(String(day), prefs)}
+            formatter={(value, name) =>
+              Array.isArray(value)
+                ? [`${formatNumber(value[0], prefs, 0)}–${formatNumber(value[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
+                : [`${formatAverage(Number(value), prefs)} ${t("tiles_hr.bpm")}`, name === "rhr" ? t("tiles_hr.rhr") : t("tiles_hr.avg")]
             }
           />
-          <Area dataKey="band" stroke="none" fill={HR_COLOR} fillOpacity={0.15} isAnimationActive={false} connectNulls />
+          <Area dataKey="band" stroke={HR_COLOR} strokeWidth={0} fill={HR_COLOR} fillOpacity={0.15} isAnimationActive={false} connectNulls />
           <Line dataKey="avg" stroke={HR_COLOR} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
           <Line dataKey="rhr" stroke="#42a5f5" dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
         </ComposedChart>
@@ -303,59 +303,59 @@ function TrendChart({ days, fixed }: { days: DayAggregate[]; fixed?: boolean }) 
 function Tile({ size, data, onOpen }: TileProps) {
   const home = data.mode === "home";
   const { prefs } = useSettings();
-  const hs = useMemo(
+  const homeData = useMemo(
     () => homeStats(data.mode === "home" ? data.summary : null, data.mode === "home" ? data.date : undefined, prefs.timezone),
     [data, prefs.timezone],
   );
-  const ps = useMemo(() => periodStats(data.mode === "summaries" ? data.days : []), [data]);
-  const pp = useMemo(() => periodStats(data.mode === "summaries" ? data.prevDays : []), [data]);
+  const periodData = useMemo(() => periodStats(data.mode === "summaries" ? data.days : []), [data]);
+  const prevPeriodData = useMemo(() => periodStats(data.mode === "summaries" ? data.prevDays : []), [data]);
 
   const title = t("tiles.heart_rate.title");
-  const hasData = home ? hs.hasData : ps.hasData;
-  if (!hasData) return <Shell title={title} size={size} onClick={onOpen}><Empty /></Shell>;
+  const hasData = home ? homeData.hasData : periodData.hasData;
+  if (!hasData) return <Shell title={title} size={size} onClick={onOpen}><Empty loading={data.loading} /></Shell>;
 
-  const avg = home ? hs.avg : ps.avg;
-  const rhr = home ? hs.rhr : ps.rhr;
-  const min = home ? hs.min : ps.min;
-  const max = home ? hs.max : ps.max;
-  const zoneSec = home ? hs.zoneSec : ps.zoneSec;
-  const zones = home ? hs.zones : undefined;
-  const rhrLabel = home ? t("tiles_hr.rhr") : t("tiles_hr.avgRhr");
+  const avg = home ? homeData.avg : periodData.avg;
+  const restingHr = home ? homeData.rhr : periodData.rhr;
+  const min = home ? homeData.min : periodData.min;
+  const max = home ? homeData.max : periodData.max;
+  const zoneSec = home ? homeData.zoneSec : periodData.zoneSec;
+  const zones = home ? homeData.zones : undefined;
+  const restingHrLabel = home ? t("tiles_hr.rhr") : t("tiles_hr.avgRhr");
 
-  const avgStr = fmtAvg(avg, prefs);
-  const rhrStr = home ? fmtNumber(rhr, prefs, 0) : fmtAvg(rhr, prefs);
-  const minStr = fmtNumber(min, prefs, 0);
-  const maxStr = fmtNumber(max, prefs, 0);
+  const avgText = formatAverage(avg, prefs);
+  const restingHrText = home ? formatNumber(restingHr, prefs, 0) : formatAverage(restingHr, prefs);
+  const minText = formatNumber(min, prefs, 0);
+  const maxText = formatNumber(max, prefs, 0);
 
   if (size === "1x1") {
     return (
       <Shell title={title} size={size} onClick={onOpen}>
-        <div className="tl-sub">{home ? t("tiles_hr.avg") : rhrLabel}</div>
-        <div className="tl-big">
-          {home ? avgStr : rhrStr}
-          <span className="hr-unit">{t("tiles_hr.bpm")}</span>
+        <div className="tile-subtitle">{home ? t("tiles_hr.avg") : restingHrLabel}</div>
+        <div className="tile-value-primary">
+          {home ? avgText : restingHrText}
+          <span className="heart-rate-unit">{t("tiles_hr.bpm")}</span>
         </div>
-        <div className="tl-sub">
-          {home ? `${t("tiles_hr.rhr")}: ${rhrStr} ${t("tiles_hr.bpm")}` : `${t("tiles_hr.avg")}: ${avgStr} ${t("tiles_hr.bpm")}`}
+        <div className="tile-subtitle">
+          {home ? `${t("tiles_hr.rhr")}: ${restingHrText} ${t("tiles_hr.bpm")}` : `${t("tiles_hr.avg")}: ${avgText} ${t("tiles_hr.bpm")}`}
         </div>
-        {!home && <HrDelta cur={ps.rhr} prev={pp.rhr} unit={` ${t("tiles_hr.bpm")}`} />}
-        <div className="hr-spacer" />
-        <div className="tl-sub">{t("tiles_hr.minMax", { min: minStr, max: maxStr })}</div>
+        {!home && <HrDelta current={periodData.rhr} previous={prevPeriodData.rhr} unit={` ${t("tiles_hr.bpm")}`} />}
+        <div className="heart-rate-spacer" />
+        <div className="tile-subtitle">{t("tiles_hr.minMax", { min: minText, max: maxText })}</div>
       </Shell>
     );
   }
   if (size === "2x1") {
     return (
       <Shell title={title} size={size} onClick={onOpen}>
-        <div className="hr-row">
-          <div className="hr-left">
-            <CompactStat l={t("tiles_hr.avg")} v={avgStr} />
-            <CompactStat l={rhrLabel} v={rhrStr} />
-            <CompactStat l={t("tiles_hr.min")} v={minStr} />
-            <CompactStat l={t("tiles_hr.max")} v={maxStr} />
+        <div className="heart-rate-row">
+          <div className="heart-rate-stats-grid">
+            <CompactStat label={t("tiles_hr.avg")} value={avgText} />
+            <CompactStat label={restingHrLabel} value={restingHrText} />
+            <CompactStat label={t("tiles_hr.min")} value={minText} />
+            <CompactStat label={t("tiles_hr.max")} value={maxText} />
           </div>
-          <div className="hr-right">
-            {!home && <HrDelta cur={ps.rhr} prev={pp.rhr} unit={` ${t("tiles_hr.bpm")}`} />}
+          <div className="heart-rate-zones-column">
+            {!home && <HrDelta current={periodData.rhr} previous={prevPeriodData.rhr} unit={` ${t("tiles_hr.bpm")}`} />}
             <ZoneBar zoneSec={zoneSec} zones={zones} />
             <ZoneChips zoneSec={zoneSec} zones={zones} />
           </div>
@@ -366,13 +366,13 @@ function Tile({ size, data, onOpen }: TileProps) {
   // 2x2
   return (
     <Shell title={title} size={size} onClick={onOpen}>
-      <div className="hr-header">
-        <CompactStat l={t("tiles_hr.avg")} v={avgStr} />
-        <CompactStat l={t("tiles_hr.min")} v={minStr} />
-        <CompactStat l={t("tiles_hr.max")} v={maxStr} />
-        <CompactStat l={rhrLabel} v={rhrStr} />
+      <div className="heart-rate-header">
+        <CompactStat label={t("tiles_hr.avg")} value={avgText} />
+        <CompactStat label={t("tiles_hr.min")} value={minText} />
+        <CompactStat label={t("tiles_hr.max")} value={maxText} />
+        <CompactStat label={restingHrLabel} value={restingHrText} />
       </div>
-      {data.mode === "home" ? <DayChart st={hs} date={data.date} hover={null} /> : <TrendChart days={data.days} />}
+      {data.mode === "home" ? <DayChart stats={homeData} date={data.date} hover={null} /> : <TrendChart days={data.days} />}
       <ZoneChips zoneSec={zoneSec} zones={zones} />
     </Shell>
   );
@@ -380,24 +380,24 @@ function Tile({ size, data, onOpen }: TileProps) {
 
 function HomeModal({ data }: { data: Extract<ModalContentProps["data"], { mode: "home" }> }) {
   const { prefs } = useSettings();
-  const st = useMemo(() => homeStats(data.summary, data.date, prefs.timezone), [data.summary, data.date, prefs.timezone]);
+  const stats = useMemo(() => homeStats(data.summary, data.date, prefs.timezone), [data.summary, data.date, prefs.timezone]);
   const [hover, setHover] = useState<string | null>(null);
-  if (!st.hasData) return <Empty />;
+  if (!stats.hasData) return <Empty loading={data.loading} />;
   return (
-    <div className="hr-modal">
-      <div className="tl-stats">
-        <Stat label={t("tiles_hr.avgBpm")} value={`${fmtAvg(st.avg, prefs)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.minBpm")} value={`${fmtNumber(st.min, prefs, 0)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.maxBpm")} value={`${fmtNumber(st.max, prefs, 0)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.rhrLong")} value={`${fmtNumber(st.rhr, prefs, 0)} ${t("tiles_hr.bpm")}`} />
+    <div className="tile-modal heart-rate-modal">
+      <div className="tile-stats">
+        <Stat label={t("tiles_hr.avgBpm")} value={`${formatAverage(stats.avg, prefs)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.minBpm")} value={`${formatNumber(stats.min, prefs, 0)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.maxBpm")} value={`${formatNumber(stats.max, prefs, 0)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.rhrLong")} value={`${formatNumber(stats.rhr, prefs, 0)} ${t("tiles_hr.bpm")}`} />
       </div>
-      <DayChart st={st} date={data.date} hover={hover} fixed />
+      <DayChart stats={stats} date={data.date} hover={hover} fixed />
       <div>
         <h3>{t("tiles_hr.zonesTitle")}</h3>
         <div style={{ marginBottom: 10 }}>
-          <ZoneBar zoneSec={st.zoneSec} zones={st.zones} hover={hover} />
+          <ZoneBar zoneSec={stats.zoneSec} zones={stats.zones} hover={hover} />
         </div>
-        <ZoneTable zoneSec={st.zoneSec} totalSec={st.totalSec} zones={st.zones} hover={hover} setHover={setHover} />
+        <ZoneTable zoneSec={stats.zoneSec} totalSec={stats.totalSec} zones={stats.zones} hover={hover} setHover={setHover} />
       </div>
     </div>
   );
@@ -405,20 +405,20 @@ function HomeModal({ data }: { data: Extract<ModalContentProps["data"], { mode: 
 
 function SummariesModal({ data }: { data: Extract<ModalContentProps["data"], { mode: "summaries" }> }) {
   const { prefs } = useSettings();
-  const ps = useMemo(() => periodStats(data.days), [data.days]);
-  const pp = useMemo(() => periodStats(data.prevDays), [data.prevDays]);
+  const periodData = useMemo(() => periodStats(data.days), [data.days]);
+  const prevPeriodData = useMemo(() => periodStats(data.prevDays), [data.prevDays]);
   const [hover, setHover] = useState<string | null>(null);
-  if (!ps.hasData) return <Empty />;
-  const bars = HR_ZONE_ORDER.map((z) => ({ zone: z, hours: (ps.zoneSec[z] ?? 0) / 3600 }));
+  if (!periodData.hasData) return <Empty loading={data.loading} />;
+  const bars = HR_ZONE_ORDER.map((zone) => ({ zone, hours: (periodData.zoneSec[zone] ?? 0) / 3600 }));
   return (
-    <div className="hr-modal">
-      <div className="tl-stats">
-        <Stat label={t("tiles_hr.avgRhr")} value={`${fmtAvg(ps.rhr, prefs)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.avgBpm")} value={`${fmtAvg(ps.avg, prefs)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.minBpm")} value={`${fmtNumber(ps.min, prefs, 0)} ${t("tiles_hr.bpm")}`} />
-        <Stat label={t("tiles_hr.maxBpm")} value={`${fmtNumber(ps.max, prefs, 0)} ${t("tiles_hr.bpm")}`} />
+    <div className="tile-modal heart-rate-modal">
+      <div className="tile-stats">
+        <Stat label={t("tiles_hr.avgRhr")} value={`${formatAverage(periodData.rhr, prefs)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.avgBpm")} value={`${formatAverage(periodData.avg, prefs)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.minBpm")} value={`${formatNumber(periodData.min, prefs, 0)} ${t("tiles_hr.bpm")}`} />
+        <Stat label={t("tiles_hr.maxBpm")} value={`${formatNumber(periodData.max, prefs, 0)} ${t("tiles_hr.bpm")}`} />
       </div>
-      <HrDelta cur={ps.rhr} prev={pp.rhr} unit={` ${t("tiles_hr.bpm")}`} />
+      <HrDelta current={periodData.rhr} previous={prevPeriodData.rhr} unit={` ${t("tiles_hr.bpm")}`} />
       <div>
         <h3>{t("tiles_hr.trend")}</h3>
         <TrendChart days={data.days} fixed />
@@ -426,28 +426,36 @@ function SummariesModal({ data }: { data: Extract<ModalContentProps["data"], { m
       <div>
         <h3>{t("tiles_hr.zonesDist")}</h3>
         <div style={{ marginBottom: 10 }}>
-          <ZoneBar zoneSec={ps.zoneSec} hover={hover} />
+          <ZoneBar zoneSec={periodData.zoneSec} hover={hover} />
         </div>
-        <div className="hr-chart" style={{ height: 180, flex: "none", marginBottom: 10 }}>
+        <div className="heart-rate-chart" style={{ height: 180, flex: "none", marginBottom: 10 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={bars} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid {...gridProps} />
-              <XAxis dataKey="zone" tickFormatter={(z) => t(`tiles_hr.zone.${z}`)} tick={{ fontSize: 11 }} />
-              <YAxis width={34} tick={{ fontSize: 11 }} unit="h" tickFormatter={(v) => fmtAvg(Number(v), prefs, 1)} />
+              <XAxis dataKey="zone" tickFormatter={(zone) => t(`tiles_hr.zone.${zone}`)} tick={{ fontSize: 11 }} />
+              <YAxis width={34} tick={{ fontSize: 11 }} unit="h" tickFormatter={(value) => formatAverage(Number(value), prefs, 1)} />
               <Tooltip
+                cursor={false}
                 contentStyle={tooltipStyle}
-                formatter={(v) => fmtDuration(Number(v) * 3600)}
-                labelFormatter={(z) => t(`tiles_hr.zone.${z}`)}
+                itemStyle={{ color: "CanvasText" }}
+                formatter={(value) => formatDuration(Number(value) * 3600)}
+                labelFormatter={(zone) => t(`tiles_hr.zone.${zone}`)}
               />
-              <Bar dataKey="hours" isAnimationActive={false} onMouseEnter={(d) => setHover((d as unknown as { zone: string }).zone)} onMouseLeave={() => setHover(null)}>
-                {bars.map((b) => (
-                  <Cell key={b.zone} fill={HR_ZONE_COLOR[b.zone]} fillOpacity={hover && hover !== b.zone ? 0.35 : 1} />
+              <Bar dataKey="hours" name={t("tiles_hr.timeCol")} fill="var(--accent)" isAnimationActive={false} onMouseEnter={(entry) => setHover((entry as unknown as { zone: string }).zone)} onMouseLeave={() => setHover(null)}>
+                {bars.map((bar) => (
+                  <Cell
+                    key={bar.zone}
+                    fill={HR_ZONE_COLOR[bar.zone]}
+                    fillOpacity={hover && hover !== bar.zone ? 0.35 : 1}
+                    stroke={hover === bar.zone ? "CanvasText" : "none"}
+                    strokeWidth={hover === bar.zone ? 1 : 0}
+                  />
                 ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <ZoneTable zoneSec={ps.zoneSec} totalSec={ps.totalSec} hover={hover} setHover={setHover} />
+        <ZoneTable zoneSec={periodData.zoneSec} totalSec={periodData.totalSec} hover={hover} setHover={setHover} />
       </div>
     </div>
   );

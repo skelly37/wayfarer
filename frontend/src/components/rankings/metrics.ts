@@ -1,5 +1,5 @@
-import type { Prefs } from "../../utils/format";
-import { fmtAvg, fmtDistanceMm, fmtDuration, fmtElevationM, fmtNumber } from "../../utils/format";
+import type { UserPreferences } from "../../utils/format";
+import { formatAverage, formatDistanceMm, formatDuration, formatElevationMeters, formatNumber } from "../../utils/format";
 
 /**
  * Base units of values in RankingItem.metrics (as sent by the backend):
@@ -21,43 +21,58 @@ export interface RankingMetric {
   lowerIsBetter?: boolean;
   /** activity type keys (see ACTIVITY_TYPES) that support it; undefined = all */
   types?: string[];
-  format: (v: number, p: Prefs) => string;
+  format: (value: number, preferences: UserPreferences) => string;
 }
 
-const MI_KM = 1.609344;
-const MOVING = ["hiking", "walking", "running", "treadmill", "cycling", "skiing", "rowing"];
-const DIST_TYPES = [...MOVING, "swimming", "pool_swimming", "open_water", "elliptical"];
+const MILES_TO_KM = 1.609344;
+const MOVING_TYPES = ["hiking", "walking", "running", "treadmill", "cycling", "skiing", "rowing"];
+const DISTANCE_TYPES = [...MOVING_TYPES, "swimming", "pool_swimming", "open_water", "elliptical"];
 
 export const RANKING_METRICS: RankingMetric[] = [
-  { key: "distance", labelKey: "rankings.metrics.distance", unit: "mm", types: DIST_TYPES, format: (v, p) => fmtDistanceMm(v, p) },
-  { key: "steps", labelKey: "rankings.metrics.steps", unit: "count", types: ["hiking", "walking", "running", "treadmill", "elliptical"], format: (v, p) => fmtNumber(v, p) },
-  { key: "total_duration", labelKey: "rankings.metrics.total_duration", unit: "s", format: (v) => fmtDuration(v) },
-  { key: "active_duration", labelKey: "rankings.metrics.active_duration", unit: "s", format: (v) => fmtDuration(v) },
+  { key: "distance", labelKey: "rankings.metrics.distance", unit: "mm", types: DISTANCE_TYPES, format: (value, preferences) => formatDistanceMm(value, preferences) },
+  { key: "steps", labelKey: "rankings.metrics.steps", unit: "count", types: ["hiking", "walking", "running", "treadmill", "elliptical"], format: (value, preferences) => formatNumber(value, preferences) },
+  { key: "total_duration", labelKey: "rankings.metrics.total_duration", unit: "s", format: (value) => formatDuration(value) },
+  { key: "active_duration", labelKey: "rankings.metrics.active_duration", unit: "s", format: (value) => formatDuration(value) },
   {
-    key: "pace", labelKey: "rankings.metrics.pace", unit: "s/km", lowerIsBetter: true, types: ["hiking", "walking", "running", "treadmill"],
-    format: (v, p) => {
-      const s = Math.round(p.units === "metric" ? v : v * MI_KM);
-      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} /${p.units === "metric" ? "km" : "mi"}`;
+    key: "pace",
+    labelKey: "rankings.metrics.pace",
+    unit: "s/km",
+    lowerIsBetter: true,
+    types: ["hiking", "walking", "running", "treadmill"],
+    format: (value, preferences) => {
+      const seconds = Math.round(preferences.units === "metric" ? value : value * MILES_TO_KM);
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} /${preferences.units === "metric" ? "km" : "mi"}`;
     },
   },
   {
-    key: "speed", labelKey: "rankings.metrics.speed", unit: "km/h", types: MOVING,
-    format: (v, p) => (p.units === "metric" ? `${fmtAvg(v, p, 2)} km/h` : `${fmtAvg(v / MI_KM, p, 2)} mph`),
+    key: "speed",
+    labelKey: "rankings.metrics.speed",
+    unit: "km/h",
+    types: MOVING_TYPES,
+    format: (value, preferences) =>
+      preferences.units === "metric"
+        ? `${formatAverage(value, preferences, 2)} km/h`
+        : `${formatAverage(value / MILES_TO_KM, preferences, 2)} mph`,
   },
-  { key: "avg_hr", labelKey: "rankings.metrics.avg_hr", unit: "bpm", format: (v, p) => `${fmtAvg(v, p, 2)} bpm` },
-  { key: "max_hr", labelKey: "rankings.metrics.max_hr", unit: "bpm", format: (v, p) => `${fmtNumber(v, p)} bpm` },
-  { key: "min_hr", labelKey: "rankings.metrics.min_hr", unit: "bpm", lowerIsBetter: true, format: (v, p) => `${fmtNumber(v, p)} bpm` },
-  { key: "elevation_gain", labelKey: "rankings.metrics.elevation_gain", unit: "mm", types: ["hiking", "walking", "running", "cycling", "skiing"], format: (v, p) => `+${fmtElevationM(v / 1000, p)}` },
-  { key: "max_elevation", labelKey: "rankings.metrics.max_elevation", unit: "mm", types: ["hiking", "walking", "running", "cycling", "skiing"], format: (v, p) => fmtElevationM(v / 1000, p) },
-  { key: "swim_lengths", labelKey: "rankings.metrics.swim_lengths", unit: "count", types: ["swimming", "pool_swimming"], format: (v, p) => fmtNumber(v, p) },
+  { key: "avg_hr", labelKey: "rankings.metrics.avg_hr", unit: "bpm", format: (value, preferences) => `${formatAverage(value, preferences, 2)} bpm` },
+  { key: "max_hr", labelKey: "rankings.metrics.max_hr", unit: "bpm", format: (value, preferences) => `${formatNumber(value, preferences)} bpm` },
+  { key: "min_hr", labelKey: "rankings.metrics.min_hr", unit: "bpm", lowerIsBetter: true, format: (value, preferences) => `${formatNumber(value, preferences)} bpm` },
+  { key: "elevation_gain", labelKey: "rankings.metrics.elevation_gain", unit: "mm", types: ["hiking", "walking", "running", "cycling", "skiing"], format: (value, preferences) => `+${formatElevationMeters(value / 1000, preferences)}` },
+  { key: "max_elevation", labelKey: "rankings.metrics.max_elevation", unit: "mm", types: ["hiking", "walking", "running", "cycling", "skiing"], format: (value, preferences) => formatElevationMeters(value / 1000, preferences) },
+  { key: "swim_lengths", labelKey: "rankings.metrics.swim_lengths", unit: "count", types: ["swimming", "pool_swimming"], format: (value, preferences) => formatNumber(value, preferences) },
 ];
 
-export const metricByKey = (k: string) => RANKING_METRICS.find((m) => m.key === k);
-export const metricsForType = (type: string) => RANKING_METRICS.filter((m) => !type || !m.types || m.types.includes(type));
+export const metricByKey = (key: string) => RANKING_METRICS.find((metric) => metric.key === key);
+export const metricsForType = (type: string) => RANKING_METRICS.filter((metric) => !type || !metric.types || metric.types.includes(type));
 
 /** key is used in the URL; exerciseType is the Google value sent to GET /api/v1/rankings?type= ("" = all). */
-export interface ActivityTypeDef { key: string; labelKey: string; exerciseType: string }
-export const ACTIVITY_TYPES: ActivityTypeDef[] = [
+export interface ActivityTypeDefinition {
+  key: string;
+  labelKey: string;
+  exerciseType: string;
+}
+
+export const ACTIVITY_TYPES: ActivityTypeDefinition[] = [
   { key: "", labelKey: "rankings.filters.all_types", exerciseType: "" },
   { key: "hiking", labelKey: "rankings.types.hiking", exerciseType: "HIKING" },
   { key: "walking", labelKey: "rankings.types.walking", exerciseType: "WALKING" },

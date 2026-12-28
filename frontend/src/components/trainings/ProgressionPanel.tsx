@@ -5,15 +5,15 @@ import type { ExerciseName, ProgressionPoint, ProgressionResponse, SetValue } fr
 import { useApi } from "../../hooks/useApi";
 import { t } from "../../i18n";
 import { useSettings } from "../../settings/SettingsContext";
-import type { Prefs } from "../../utils/format";
-import { addDays, fmtDate, fmtNumber, fmtWeightKg, todayIso } from "../../utils/format";
+import type { UserPreferences } from "../../utils/format";
+import { addDays, formatDate, formatNumber, formatWeightKg, todayIso } from "../../utils/format";
 
 export type Period = "30d" | "90d" | "1y" | "all";
 const PERIODS: Period[] = ["30d", "90d", "1y", "all"];
-const vol = (s: SetValue, p: Prefs) => {
-  const work = s.reps ?? s.seconds ?? 1;
-  const w = s.weight != null ? (p.units === "imperial" ? s.weight * 2.20462 : s.weight) : null;
-  return w != null ? Number((s.series * work * w).toFixed(1)) : s.series * work;
+const calculateVolume = (set: SetValue, preferences: UserPreferences) => {
+  const work = set.reps ?? set.seconds ?? 1;
+  const weight = set.weight != null ? (preferences.units === "imperial" ? set.weight * 2.20462 : set.weight) : null;
+  return weight != null ? Number((set.series * work * weight).toFixed(1)) : set.series * work;
 };
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
   exerciseId: number | null;
   onExercise: (id: number | null) => void;
   period: Period;
-  onPeriod: (p: Period) => void;
+  onPeriod: (period: Period) => void;
 }
 
 export default function ProgressionPanel({ exercises, exerciseId, onExercise, period, onPeriod }: Props) {
@@ -29,52 +29,57 @@ export default function ProgressionPanel({ exercises, exerciseId, onExercise, pe
   const today = todayIso(prefs.timezone);
   const from = period === "all" ? undefined : addDays(today, period === "30d" ? -30 : period === "90d" ? -90 : -365);
   const { data, loading } = useApi(
-    () => (exerciseId ? getJson<ProgressionResponse>("/api/v1/gymTrainings/progression", { exercise: exerciseId, from, to: today }) : Promise.resolve({ points: [] })),
+    () =>
+      exerciseId
+        ? getJson<ProgressionResponse>("/api/v1/gymTrainings/progression", { exercise: exerciseId, from, to: today })
+        : Promise.resolve({ points: [] }),
     [exerciseId, from, today],
   );
   const points = data?.points ?? [];
-  const name = exercises.find((e) => e.id === exerciseId)?.name ?? "";
-  const rows = points.map((p) => ({
-    ...p,
-    ts: new Date(p.startedAt).getTime(),
-    actualV: vol(p.actual, prefs),
-    sugV: p.suggestedBefore ? vol(p.suggestedBefore, prefs) : null,
+  const name = exercises.find((exercise) => exercise.id === exerciseId)?.name ?? "";
+  const rows = points.map((point) => ({
+    ...point,
+    ts: new Date(point.startedAt).getTime(),
+    actualVolume: calculateVolume(point.actual, prefs),
+    suggestedVolume: point.suggestedBefore ? calculateVolume(point.suggestedBefore, prefs) : null,
   }));
-  const fmtSet = (s: SetValue) => {
+  const formatSet = (set: SetValue) => {
     const base =
-      s.reps != null && s.seconds != null
-        ? `${s.series}×${s.reps} (${s.seconds}s)`
-        : s.reps != null
-          ? `${s.series}×${s.reps}`
-          : `${s.series}×${s.seconds ?? 1}s`;
-    const wt = s.weight != null ? ` · ${fmtWeightKg(s.weight, prefs)}` : "";
-    return `${fmtNumber(vol(s, prefs), prefs, 1)} (${base}${wt})`;
+      set.reps != null && set.seconds != null
+        ? `${set.series}×${set.reps} (${set.seconds}s)`
+        : set.reps != null
+          ? `${set.series}×${set.reps}`
+          : `${set.series}×${set.seconds ?? 1}s`;
+    const weightText = set.weight != null ? ` · ${formatWeightKg(set.weight, prefs)}` : "";
+    return `${formatNumber(calculateVolume(set, prefs), prefs, 1)} (${base}${weightText})`;
   };
 
-  const Tip = ({ active, payload }: { active?: boolean; payload?: { payload: (typeof rows)[number] }[] }) => {
+  const ChartTooltip = ({ active, payload }: { active?: boolean; payload?: { payload: (typeof rows)[number] }[] }) => {
     if (!active || !payload?.length) return null;
-    const p = payload[0].payload as ProgressionPoint;
+    const point = payload[0].payload as ProgressionPoint;
     return (
-      <div className="tr-tt">
-        <div>{t("trainings.progression.tt_date")}: {fmtDate(p.startedAt, prefs)} ({p.typeName})</div>
-        <div>{t("trainings.progression.tt_before")}: {p.suggestedBefore ? fmtSet(p.suggestedBefore) : "—"}</div>
-        <div>{t("trainings.progression.tt_actual")}: {fmtSet(p.actual)}</div>
-        <div>{t("trainings.progression.tt_after")}: {fmtSet(p.suggestedAfter)}</div>
+      <div className="trainings-tooltip">
+        <div>{t("trainings.progression.tt_date")}: {formatDate(point.startedAt, prefs)} ({point.typeName})</div>
+        <div>{t("trainings.progression.tt_before")}: {point.suggestedBefore ? formatSet(point.suggestedBefore) : "—"}</div>
+        <div>{t("trainings.progression.tt_actual")}: {formatSet(point.actual)}</div>
+        <div>{t("trainings.progression.tt_after")}: {formatSet(point.suggestedAfter)}</div>
       </div>
     );
   };
 
   return (
-    <section className="tr-col">
+    <section className="trainings-column">
       <h2>{t("trainings.progression.title")}</h2>
-      <div className="tr-prog-bar">
-        <select value={exerciseId ?? ""} onChange={(e) => onExercise(e.target.value ? Number(e.target.value) : null)} aria-label={t("trainings.progression.select_exercise")}>
+      <div className="trainings-progression-bar">
+        <select value={exerciseId ?? ""} onChange={(event) => onExercise(event.target.value ? Number(event.target.value) : null)} aria-label={t("trainings.progression.select_exercise")}>
           <option value="">{t("trainings.progression.select_exercise")}</option>
-          {exercises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          {exercises.map((exercise) => <option key={exercise.id} value={exercise.id}>{exercise.name}</option>)}
         </select>
-        <span className="tr-seg" role="group" aria-label={t("trainings.progression.period")}>
-          {PERIODS.map((p) => (
-            <button key={p} className={p === period ? "on" : ""} onClick={() => onPeriod(p)}>{t(`trainings.progression.p${p}`)}</button>
+        <span className="trainings-segmented" role="group" aria-label={t("trainings.progression.period")}>
+          {PERIODS.map((periodOption) => (
+            <button key={periodOption} className={periodOption === period ? "is-active" : ""} onClick={() => onPeriod(periodOption)}>
+              {t(`trainings.progression.p${periodOption}`)}
+            </button>
           ))}
         </span>
       </div>
@@ -86,28 +91,34 @@ export default function ProgressionPanel({ exercises, exerciseId, onExercise, pe
         <p className="muted">{t("trainings.progression.empty")}</p>
       ) : (
         <>
-          <div className="tr-chart" aria-label={t("trainings.progression.chart_title")}>
+          <div className="trainings-chart" aria-label={t("trainings.progression.chart_title")}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                <XAxis dataKey="ts" type="number" scale="time" domain={["dataMin", "dataMax"]}
-                  tickFormatter={(v) => fmtDate(new Date(v).toISOString(), prefs, { year: "2-digit", day: "numeric", month: "short" })} fontSize={11} />
+                <XAxis
+                  dataKey="ts"
+                  type="number"
+                  scale="time"
+                  domain={["dataMin", "dataMax"]}
+                  tickFormatter={(value) => formatDate(new Date(value).toISOString(), prefs, { year: "2-digit", day: "numeric", month: "short" })}
+                  fontSize={11}
+                />
                 <YAxis fontSize={11} width={44} />
-                <Tooltip content={<Tip />} />
+                <Tooltip content={<ChartTooltip />} />
                 <Legend />
-                <Line type="monotone" dataKey="actualV" name={t("trainings.progression.line_actual")} stroke="#4285f4" strokeWidth={2} />
-                <Line type="monotone" dataKey="sugV" name={t("trainings.progression.line_suggested")} stroke="#fa7b17" strokeWidth={2} strokeDasharray="6 4" />
+                <Line type="monotone" dataKey="actualVolume" name={t("trainings.progression.line_actual")} stroke="#4285f4" strokeWidth={2} />
+                <Line type="monotone" dataKey="suggestedVolume" name={t("trainings.progression.line_suggested")} stroke="#fa7b17" strokeWidth={2} strokeDasharray="6 4" />
               </LineChart>
             </ResponsiveContainer>
           </div>
           <h3>{t("trainings.progression.history_for", { name })}</h3>
-          <ul className="tr-hist">
-            {[...points].reverse().map((p, i) => (
-              <li key={`${p.trainingId}-${i}`}>
+          <ul className="trainings-history-list">
+            {[...points].reverse().map((point, index) => (
+              <li key={`${point.trainingId}-${index}`}>
                 <span>
-                  {fmtDate(p.startedAt, prefs, { year: undefined })}: {t("trainings.progression.tt_actual")} {fmtSet(p.actual)} | {t("trainings.progression.sug_short")} {p.suggestedBefore ? fmtSet(p.suggestedBefore) : "—"}
+                  {formatDate(point.startedAt, prefs, { year: undefined })}: {t("trainings.progression.tt_actual")} {formatSet(point.actual)} | {t("trainings.progression.sug_short")} {point.suggestedBefore ? formatSet(point.suggestedBefore) : "—"}
                 </span>
-                <Link to={`/activities/${encodeURIComponent(p.activityId)}`} aria-label={t("trainings.actions.open")}>→</Link>
+                <Link to={`/activities/${encodeURIComponent(point.activityId)}`} aria-label={t("trainings.actions.open")}>→</Link>
               </li>
             ))}
           </ul>

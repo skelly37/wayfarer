@@ -29,7 +29,9 @@
       "hrv_unit": "ms",
       "spo2_unit": "%",
       "br_unit": "brpm",
-      "spo2_range": "Min–Max: {min}–{max}%"
+      "spo2_range": "Min–Max: {min}–{max}%",
+      "avg_line": "Avg {value}",
+      "min_max": "Min–Max"
     },
     "vital_single": {
       "title": "Single Vital"

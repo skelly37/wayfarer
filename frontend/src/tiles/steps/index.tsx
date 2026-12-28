@@ -1,14 +1,14 @@
-import { fmtAvg, fmtNumber } from "../../utils/format";
+import { formatAverage, formatNumber } from "../../utils/format";
 import { makeMetricTile } from "../_shared/metric";
 
 export default makeMetricTile({
   id: "steps",
   goalKey: "goal_steps",
   field: "stepsSoFar",
-  dayVal: (d) => d.steps,
-  goalToNative: (g) => g,
-  toDisplay: (n) => n,
-  fmt: (n, p) => fmtNumber(n, p, 0),
-  fmtAvg: (n, p) => fmtAvg(n, p, 2),
-  fmtDisplay: (v, p) => fmtAvg(v, p, 2),
+  dayVal: (day) => day.steps,
+  goalToNative: (goal) => goal,
+  toDisplay: (steps) => steps,
+  fmt: (steps, preferences) => formatNumber(steps, preferences, 0),
+  fmtAvg: (steps, preferences) => formatAverage(steps, preferences, 2),
+  fmtDisplay: (value, preferences) => formatAverage(value, preferences, 2),
 });

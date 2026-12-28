@@ -5,9 +5,9 @@
   gap: 12px;
 }
 .tile-cell { position: relative; min-width: 0; min-height: 0; grid-column: span 1; grid-row: span 1; }
-.tile-cell.s-2x1 { grid-column: span 2; }
-.tile-cell.s-2x2 { grid-column: span 2; grid-row: span 2; }
-.tile-cell.s-4x1 { grid-column: span 4; }
+.tile-cell.tile-size-2x1 { grid-column: span 2; }
+.tile-cell.tile-size-2x2 { grid-column: span 2; grid-row: span 2; }
+.tile-cell.tile-size-4x1 { grid-column: span 4; }
 .tile-body {
   height: 100%; overflow: hidden; border-radius: 12px;
   display: flex; flex-direction: column;
@@ -23,7 +23,7 @@
 .tile-edit-bar { position: absolute; top: 4px; left: 4px; right: 4px; display: flex; gap: 4px; align-items: center; z-index: 2; }
 .tile-edit-bar .btn { padding: 2px 8px; background: Canvas; }
 .tile-edit-bar .tile-move-btn { display: none; }
-.tile-edit-bar .grow { flex: 1; }
+.tile-edit-bar .tile-edit-spacer { flex: 1; }
 .tile-size-bar { position: absolute; bottom: 4px; left: 4px; right: 4px; display: flex; gap: 4px; justify-content: center; z-index: 2; }
 .tile-size-bar .btn { padding: 2px 8px; font-size: .75rem; background: Canvas; }
 .tile-size-bar .btn.primary { background: var(--accent); }
@@ -49,7 +49,7 @@
 
 @media (max-width: 1023px) {
   /* 4x1 banner reflows to 2x2 */
-  .tile-cell.s-4x1 { grid-column: span 2; grid-row: span 2; }
+  .tile-cell.tile-size-4x1 { grid-column: span 2; grid-row: span 2; }
   .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {

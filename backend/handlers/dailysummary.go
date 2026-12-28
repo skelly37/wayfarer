@@ -30,32 +30,32 @@ func getLastSleep(start, end time.Time, health *google.GoogleClient) outputs.Sle
 	}
 }
 
-func getHeartRate(dateStr, nextDateStr string, start, end time.Time, sleep outputs.Sleep, health *google.GoogleClient) outputs.HeartRate {
+func getHeartRate(date, nextDate string, start, end time.Time, sleep outputs.Sleep, health *google.GoogleClient) outputs.HeartRate {
 	hrStart := start
 	if sleep.Interval.StartTime != "" {
-		if st, err := time.Parse(time.RFC3339, sleep.Interval.StartTime); err == nil && st.Before(hrStart) {
-			hrStart = st.Truncate(5 * time.Minute)
+		if sleepStart, err := time.Parse(time.RFC3339, sleep.Interval.StartTime); err == nil && sleepStart.Before(hrStart) {
+			hrStart = sleepStart.Truncate(5 * time.Minute)
 		}
 	}
 
-	return fetchHeartRate(health, dateStr, nextDateStr, hrStart, end, start, end, 300)
+	return fetchHeartRate(health, date, nextDate, hrStart, end, start, end, 300)
 }
 
-func getDailyVitals(dateStr, nextDateStr string, health *google.GoogleClient) outputs.DailyVitals {
+func getDailyVitals(date, nextDate string, health *google.GoogleClient) outputs.DailyVitals {
 	filter := func(name string) string {
-		return fmt.Sprintf(`%s.date >= "%s" AND %s.date < "%s"`, name, dateStr, name, nextDateStr)
+		return fmt.Sprintf(`%s.date >= "%s" AND %s.date < "%s"`, name, date, name, nextDate)
 	}
 
 	var result outputs.DailyVitals
 	RunParallel(
 		func() {
-			if bpm := google.ListAll[responses.DailyBRPoint](health, google.List("daily-respiratory-rate"), google.Filter(filter("daily_respiratory_rate"))); len(bpm) > 0 {
-				result.BreathsPerMinute = bpm[0].Body.BreathsPerMinute
+			if respiratoryRates := google.ListAll[responses.DailyBRPoint](health, google.List("daily-respiratory-rate"), google.Filter(filter("daily_respiratory_rate"))); len(respiratoryRates) > 0 {
+				result.BreathsPerMinute = respiratoryRates[0].Body.BreathsPerMinute
 			}
 		},
 		func() {
-			if hrv := google.ListAll[responses.DailyHRVPoint](health, google.List("daily-heart-rate-variability"), google.Filter(filter("daily_heart_rate_variability"))); len(hrv) > 0 {
-				result.HeartRateVariability = hrv[0].Body.HeartRateVariability
+			if hrvPoints := google.ListAll[responses.DailyHRVPoint](health, google.List("daily-heart-rate-variability"), google.Filter(filter("daily_heart_rate_variability"))); len(hrvPoints) > 0 {
+				result.HeartRateVariability = hrvPoints[0].Body.HeartRateVariability
 			}
 		},
 		func() {
@@ -66,8 +66,10 @@ func getDailyVitals(dateStr, nextDateStr string, health *google.GoogleClient) ou
 			}
 		},
 		func() {
-			if rhr := google.ListAll[responses.DailyRHRPoint](health, google.List("daily-resting-heart-rate"), google.Filter(filter("daily_resting_heart_rate"))); len(rhr) > 0 {
-				result.RestingHeartRate, _ = strconv.ParseInt(rhr[0].Body.BeatsPerMinute, 10, 64)
+			if rhrPoints := google.ListAll[responses.DailyRHRPoint](health, google.List("daily-resting-heart-rate"), google.Filter(filter("daily_resting_heart_rate"))); len(rhrPoints) > 0 {
+				if restingBpm, ok := parseRoundedInt64(rhrPoints[0].Body.BeatsPerMinute); ok {
+					result.RestingHeartRate = restingBpm
+				}
 			}
 		})
 
@@ -86,84 +88,84 @@ func getDailyStats(start, end time.Time, health *google.GoogleClient) outputs.Da
 		})
 
 	type bucket struct {
-		start string
-		end   string
-		steps int64
-		dist  int64
+		start    string
+		end      string
+		steps    int64
+		distance int64
 	}
-	byStart := make(map[string]*bucket, max(len(steps), len(distance)))
+	byStartTime := make(map[string]*bucket, max(len(steps), len(distance)))
 	keys := make([]string, 0, max(len(steps), len(distance)))
 
-	ensure := func(s, e string) *bucket {
-		if b, ok := byStart[s]; ok {
-			return b
+	ensureBucket := func(startTime, endTime string) *bucket {
+		if entry, ok := byStartTime[startTime]; ok {
+			return entry
 		}
-		b := &bucket{start: s, end: e}
-		byStart[s] = b
-		keys = append(keys, s)
-		return b
+		entry := &bucket{start: startTime, end: endTime}
+		byStartTime[startTime] = entry
+		keys = append(keys, startTime)
+		return entry
 	}
 
-	for _, sp := range steps {
-		v, _ := strconv.ParseInt(sp.Steps.Count, 10, 64)
-		ensure(sp.StartTime, sp.EndTime).steps += v
+	for _, stepPoint := range steps {
+		count, _ := strconv.ParseInt(stepPoint.Steps.Count, 10, 64)
+		ensureBucket(stepPoint.StartTime, stepPoint.EndTime).steps += count
 	}
-	for _, dp := range distance {
-		v, _ := strconv.ParseInt(dp.Distance.Millimeters, 10, 64)
-		ensure(dp.StartTime, dp.EndTime).dist += v
+	for _, distancePoint := range distance {
+		millimeters, _ := strconv.ParseInt(distancePoint.Distance.Millimeters, 10, 64)
+		ensureBucket(distancePoint.StartTime, distancePoint.EndTime).distance += millimeters
 	}
 	slices.Sort(keys)
 
 	output := outputs.DailyStats{
 		TimePoints: make([]outputs.DailyStatsTimePoint, 0, len(keys)),
 	}
-	var stepsSum, distSum int64
-	for _, k := range keys {
-		b := byStart[k]
-		stepsSum += b.steps
-		distSum += b.dist
+	var stepsSum, distanceSum int64
+	for _, startTime := range keys {
+		entry := byStartTime[startTime]
+		stepsSum += entry.steps
+		distanceSum += entry.distance
 		output.TimePoints = append(output.TimePoints, outputs.DailyStatsTimePoint{
-			StartTime:     b.start,
-			EndTime:       b.end,
+			StartTime:     entry.start,
+			EndTime:       entry.end,
 			StepsSoFar:    stepsSum,
-			DistanceSoFar: distSum,
+			DistanceSoFar: distanceSum,
 		})
 	}
 
 	return output
 }
 
-func getExercises(dateStr, nextDateStr string, health *google.GoogleClient) []outputs.GoogleExercise {
+func getExercises(date, nextDate string, health *google.GoogleClient) []outputs.GoogleExercise {
 	filter := fmt.Sprintf(`exercise.interval.civil_start_time >= "%sT00:00:00" AND exercise.interval.civil_start_time < "%sT00:00:00"`,
-		dateStr, nextDateStr)
+		date, nextDate)
 
 	points := google.ListAll[responses.ExercisePoint](health, google.List("exercise"), google.Filter(filter))
 	result := make([]outputs.GoogleExercise, 0, len(points))
-	for _, p := range slices.Backward(points) {
-		result = append(result, outputs.GoogleExercise{ID: path.Base(p.Name), Source: p.Source.Device.DisplayName, ExerciseBody: p.Body})
+	for _, point := range slices.Backward(points) {
+		result = append(result, outputs.GoogleExercise{ID: path.Base(point.Name), Source: point.Source.Device.DisplayName, ExerciseBody: point.Body})
 	}
 	return result
 }
 
 // GET /api/v1/dailySummary/{date}
-func DailySummary(s *connection.Server) http.HandlerFunc {
+func DailySummary(server *connection.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		timezone := userTz(r, s.DB, s.Health.UserID)
-		dateStr := r.PathValue("date")
-		start, err := time.ParseInLocation(time.DateOnly, dateStr, timezone)
+		timezone := userTz(r, server.DB, server.Health.UserID)
+		date := r.PathValue("date")
+		start, err := time.ParseInLocation(time.DateOnly, date, timezone)
 		if err != nil {
 			WriteErr(w, http.StatusBadRequest, "invalid date (expected YYYY-MM-DD)")
 			return
 		}
-		todayStr := time.Now().In(timezone).Format(time.DateOnly)
-		if dateStr > todayStr {
+		todayDate := time.Now().In(timezone).Format(time.DateOnly)
+		if date > todayDate {
 			WriteErr(w, http.StatusBadRequest, "date cannot be in the future")
 			return
 		}
 
 		end := start.AddDate(0, 0, 1)
-		nextDateStr := end.Format(time.DateOnly)
-		health := s.Health.WithRefreshable(dateStr < todayStr)
+		nextDate := end.Format(time.DateOnly)
+		health := server.Health.WithRefreshable(date < todayDate)
 
 		result := outputs.DailySummary{
 			Date: responses.Date{
@@ -176,16 +178,16 @@ func DailySummary(s *connection.Server) http.HandlerFunc {
 		RunParallel(
 			func() {
 				result.Sleep = getLastSleep(start, end, health)
-				result.HeartRate = getHeartRate(dateStr, nextDateStr, start, end, result.Sleep, health)
+				result.HeartRate = getHeartRate(date, nextDate, start, end, result.Sleep, health)
 			},
 			func() {
-				result.DailyVitals = getDailyVitals(dateStr, nextDateStr, health)
+				result.DailyVitals = getDailyVitals(date, nextDate, health)
 			},
 			func() {
 				result.DailyStats = getDailyStats(start, end, health)
 			},
 			func() {
-				result.Exercises = getExercises(dateStr, nextDateStr, health)
+				result.Exercises = getExercises(date, nextDate, health)
 			})
 
 		writeJSON(w, http.StatusOK, result)

@@ -1,76 +1,169 @@
 import { t } from "../../i18n";
-import { fmtAvg } from "../../utils/format";
-import { Delta, Empty, Shell, mean, present, usePrefs } from "../_shared/common";
-import type { TileDefinition, TileProps } from "../types";
+import { formatAverage } from "../../utils/format";
+import { Delta, Empty, Shell, Stat, usePreferences } from "../_shared/common";
+import { VITAL_META, VitalChart, computeVitalSeries } from "../_shared/vitals";
+import type { VitalKey } from "../_shared/vitals";
+import type { ModalContentProps, TileDefinition, TileProps } from "../types";
 
-type VitalKey = "hrv" | "spo2" | "br";
-
-function Tile({ size, data, config }: TileProps) {
-  const p = usePrefs();
+function Tile({ size, data, config, onOpen }: TileProps) {
+  const preferences = usePreferences();
   const vital: VitalKey = (config?.vital as VitalKey) || "hrv";
-  const label = t(`tiles.vitals_hub.${vital}`);
-  const unit = t(`tiles.vitals_hub.${vital}_unit`);
+  const meta = VITAL_META[vital];
+  const label = t(meta.labelKey);
+  const unit = t(meta.unitKey);
 
   if (data.mode === "home") {
-    const v = data.summary?.dailyVitals;
-    const raw =
-      vital === "hrv" ? v?.heartRateVariability
-      : vital === "spo2" ? v?.avgSaturation
-      : v?.breathsPerMinute;
+    const vitals = data.summary?.dailyVitals;
+    const rawValue =
+      vital === "hrv" ? vitals?.heartRateVariability
+      : vital === "spo2" ? vitals?.averageSaturation
+      : vitals?.breathsPerMinute;
 
-    if (!raw || raw <= 0) return <Shell title={label} size={size}><Empty /></Shell>;
+    if (!rawValue || rawValue <= 0) return <Shell title={label} size={size} onClick={onOpen}><Empty loading={data.loading} /></Shell>;
 
     return (
-      <Shell title={label} size={size}>
-        <div className="tl-big">
-          {fmtAvg(raw, p, 2)}
-          <span className="tl-sub" style={{ marginLeft: 4 }}>{unit}</span>
+      <Shell title={label} size={size} onClick={onOpen}>
+        <div className="tile-value-primary">
+          {formatAverage(rawValue, preferences, 2)}
+          <span className="tile-subtitle" style={{ marginLeft: 4 }}>{unit}</span>
         </div>
-        {vital === "spo2" && v?.minSaturation && v?.maxSaturation ? (
-          <div className="tl-sub">
-            {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(v.minSaturation, p, 2), max: fmtAvg(v.maxSaturation, p, 2) })}
+        {vital === "spo2" && vitals?.minSaturation && vitals?.maxSaturation ? (
+          <div className="tile-subtitle">
+            {t("tiles.vitals_hub.spo2_range", {
+              min: formatAverage(vitals.minSaturation, preferences, 2),
+              max: formatAverage(vitals.maxSaturation, preferences, 2),
+            })}
           </div>
         ) : null}
       </Shell>
     );
   }
 
-  const pick = (d: (typeof data.days)[number]) =>
-    vital === "hrv" ? d.vitals?.hrv
-    : vital === "spo2" ? d.vitals?.spo2Avg
-    : d.vitals?.breathsPerMinute;
+  const series = computeVitalSeries(data.days, data.prevDays, vital, preferences);
+  if (series.avg == null) return <Shell title={label} size={size} onClick={onOpen}><Empty loading={data.loading} /></Shell>;
 
-  const avg = mean(data.days.map(pick).filter(present).filter((x) => x > 0));
-  const prevAvg = mean(data.prevDays.map(pick).filter(present).filter((x) => x > 0));
-  const spo2Mins = vital === "spo2" ? data.days.map((d) => d.vitals?.spo2Min).filter(present).filter((x) => x > 0) : [];
-  const spo2Maxs = vital === "spo2" ? data.days.map((d) => d.vitals?.spo2Max).filter(present).filter((x) => x > 0) : [];
-  const spo2Min = spo2Mins.length ? Math.min(...spo2Mins) : null;
-  const spo2Max = spo2Maxs.length ? Math.max(...spo2Maxs) : null;
-
-  if (avg == null) return <Shell title={label} size={size}><Empty /></Shell>;
-
-  return (
-    <Shell title={label} size={size}>
-      <div className="tl-big">
-        {fmtAvg(avg, p, 2)}
-        <span className="tl-sub" style={{ marginLeft: 4 }}>{unit}</span>
+  const kpi = (
+    <>
+      <div className="tile-value-primary">
+        {formatAverage(series.avg, preferences, 2)}
+        <span className="tile-subtitle" style={{ marginLeft: 4 }}>{unit}</span>
       </div>
-      {vital === "spo2" && spo2Min != null && spo2Max != null && (
-        <div className="tl-sub">
-          {t("tiles.vitals_hub.spo2_range", { min: fmtAvg(spo2Min, p, 2), max: fmtAvg(spo2Max, p, 2) })}
+      {vital === "spo2" && series.min != null && series.max != null && (
+        <div className="tile-subtitle">
+          {t("tiles.vitals_hub.spo2_range", {
+            min: formatAverage(series.min, preferences, 2),
+            max: formatAverage(series.max, preferences, 2),
+          })}
         </div>
       )}
-      <Delta cur={avg} prev={prevAvg} />
+      <Delta current={series.avg} previous={series.prevAvg} />
+    </>
+  );
+
+  if (size === "1x1") {
+    return <Shell title={label} size={size} onClick={onOpen}>{kpi}</Shell>;
+  }
+
+  if (size === "2x1") {
+    return (
+      <Shell title={label} size={size} onClick={onOpen}>
+        <div className="tile-row">
+          <div className="tile-column is-fixed">{kpi}</div>
+          <div className="tile-chart">
+            <VitalChart vital={vital} series={series} compact loading={data.loading} />
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell title={label} size={size} onClick={onOpen}>
+      <div className="tile-subtitle" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <strong style={{ fontSize: 20, color: "CanvasText" }}>
+          {formatAverage(series.avg, preferences, 2)} <span className="tile-subtitle">{unit}</span>
+        </strong>
+        <Delta current={series.avg} previous={series.prevAvg} />
+      </div>
+      {vital === "spo2" && series.min != null && series.max != null && (
+        <div className="tile-subtitle">
+          {t("tiles.vitals_hub.spo2_range", {
+            min: formatAverage(series.min, preferences, 2),
+            max: formatAverage(series.max, preferences, 2),
+          })}
+        </div>
+      )}
+      <div className="tile-chart">
+        <VitalChart vital={vital} series={series} loading={data.loading} />
+      </div>
     </Shell>
+  );
+}
+
+function Modal({ data, config }: ModalContentProps) {
+  const preferences = usePreferences();
+  const vital: VitalKey = (config?.vital as VitalKey) || "hrv";
+  const meta = VITAL_META[vital];
+  const unit = t(meta.unitKey);
+
+  if (data.mode === "home") {
+    const vitals = data.summary?.dailyVitals;
+    const rawValue =
+      vital === "hrv" ? vitals?.heartRateVariability
+      : vital === "spo2" ? vitals?.averageSaturation
+      : vitals?.breathsPerMinute;
+
+    if (!rawValue || rawValue <= 0) return <Empty loading={data.loading} />;
+    return (
+      <div className="tile-modal">
+        <div className="tile-stats">
+          <Stat label={t(meta.labelKey)} value={`${formatAverage(rawValue, preferences, 2)} ${unit}`} />
+          {vital === "spo2" && vitals?.minSaturation && vitals?.maxSaturation ? (
+            <Stat
+              label={t("tiles.vitals_hub.min_max")}
+              value={`${formatAverage(vitals.minSaturation, preferences, 2)}–${formatAverage(vitals.maxSaturation, preferences, 2)}%`}
+            />
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  const series = computeVitalSeries(data.days, data.prevDays, vital, preferences);
+  if (!series.count) return <Empty loading={data.loading} />;
+
+  return (
+    <div className="tile-modal">
+      <div className="tile-stats">
+        <Stat
+          label={t("tiles.common.daily_average")}
+          value={series.avg != null ? `${formatAverage(series.avg, preferences, 2)} ${unit}` : "—"}
+        />
+        <Stat
+          label={t("tiles.vitals_hub.min_max")}
+          value={
+            series.min != null && series.max != null
+              ? `${formatAverage(series.min, preferences, 2)}–${formatAverage(series.max, preferences, 2)} ${unit}`
+              : "—"
+          }
+        />
+        <Stat
+          label={t("tiles.common.delta_vs_previous")}
+          value={<Delta current={series.avg} previous={series.prevAvg} />}
+        />
+      </div>
+      <VitalChart vital={vital} series={series} loading={data.loading} height={260} />
+    </div>
   );
 }
 
 const def: TileDefinition = {
   id: "vital_single",
   titleKey: "tiles.vital_single.title",
-  sizes: ["1x1", "2x1"],
+  sizes: ["1x1", "2x1", "2x2"],
   defaultConfig: { vital: "hrv" },
   Tile,
+  Modal,
 };
 
 export default def;

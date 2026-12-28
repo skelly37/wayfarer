@@ -22,7 +22,7 @@ export interface HrZone {
   color: string;
 }
 
-const isKnownZone = (s: string): s is HrZoneType => (HR_ZONE_ORDER as readonly string[]).includes(s);
+const isKnownZone = (value: string): value is HrZoneType => (HR_ZONE_ORDER as readonly string[]).includes(value);
 
 /**
  * Parse Google HeartRateZones into canonical LIGHT / MODERATE / VIGOROUS / PEAK zones.
@@ -30,42 +30,42 @@ const isKnownZone = (s: string): s is HrZoneType => (HR_ZONE_ORDER as readonly s
  */
 export function parseHrZones(raw: HeartRateZone[] | undefined): HrZone[] {
   const parsed = (raw ?? [])
-    .map((z) => {
-      const type = (z.heartRateZoneType || "").toUpperCase();
-      const min = Number(z.minBeatsPerMinute);
-      const max = Number(z.maxBeatsPerMinute);
+    .map((zone) => {
+      const type = (zone.heartRateZoneType || "").toUpperCase();
+      const min = Number(zone.minBeatsPerMinute);
+      const max = Number(zone.maxBeatsPerMinute);
       return { type, min, max };
     })
-    .filter((z): z is { type: HrZoneType; min: number; max: number } => isKnownZone(z.type) && isFinite(z.min))
+    .filter((zone): zone is { type: HrZoneType; min: number; max: number } => isKnownZone(zone.type) && isFinite(zone.min))
     .sort((a, b) => a.min - b.min);
 
   if (!parsed.length) return [];
 
-  return parsed.map((z, i) => {
-    const isFirst = i === 0;
-    const isLast = i === parsed.length - 1;
+  return parsed.map((zone, index) => {
+    const isFirst = index === 0;
+    const isLast = index === parsed.length - 1;
     // Merge 0..firstMin into LIGHT (first zone starts at 0)
-    const min = isFirst ? 0 : z.min;
-    const nextMin = !isLast ? parsed[i + 1].min : isFinite(z.max) ? z.max : null;
-    const max = isLast && !isFinite(z.max) ? null : nextMin;
+    const min = isFirst ? 0 : zone.min;
+    const nextMin = !isLast ? parsed[index + 1].min : isFinite(zone.max) ? zone.max : null;
+    const max = isLast && !isFinite(zone.max) ? null : nextMin;
     const rangeLabel = isFirst && max != null ? `< ${max}` : max != null ? `${min}–${max}` : `${min}+`;
     return {
-      type: z.type,
-      label: t(`tiles_hr.zone.${z.type}`),
+      type: zone.type,
+      label: t(`tiles_hr.zone.${zone.type}`),
       min,
       max,
       rangeLabel,
-      color: HR_ZONE_COLOR[z.type],
+      color: HR_ZONE_COLOR[zone.type],
     };
   });
 }
 
 /** Map a BPM reading to its zone; readings below the second zone always map to LIGHT (zones[0]). */
-export function hrZoneForBpm(hr: number, zones: HrZone[]): HrZone | null {
+export function hrZoneForBpm(bpm: number, zones: HrZone[]): HrZone | null {
   if (!zones.length) return null;
   let picked = zones[0];
-  for (const z of zones) {
-    if (hr >= z.min) picked = z;
+  for (const zone of zones) {
+    if (bpm >= zone.min) picked = zone;
   }
   return picked;
 }

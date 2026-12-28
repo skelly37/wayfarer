@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { getJson, sendJson } from "../api/client";
 import type { SettingRow } from "../api/types";
 import { useApi } from "../hooks/useApi";
-import type { Prefs } from "../utils/format";
+import type { UserPreferences } from "../utils/format";
 
 export type NumericGoalKey = "goal_steps" | "goal_distance" | "goal_sleep";
 export type GoalKey = NumericGoalKey | "goal_weight";
@@ -28,14 +28,14 @@ export function parseWeightGoal(raw: string | undefined): WeightGoalRange | null
   } catch {
     // fallback for legacy single numeric string
   }
-  const n = Number(raw);
-  return isFinite(n) && n > 0 ? { min: n, max: n } : null;
+  const numericValue = Number(raw);
+  return isFinite(numericValue) && numericValue > 0 ? { min: numericValue, max: numericValue } : null;
 }
 
 interface SettingsState {
   loading: boolean;
   rows: SettingRow[];
-  prefs: Prefs;
+  prefs: UserPreferences;
   /** current (active now) raw value of a key */
   get: (key: string) => string | undefined;
   /** value of a key that was in effect on a given day ("YYYY-MM-DD"), numeric goal helper below */
@@ -55,7 +55,7 @@ const DEFAULT_GOALS: Record<NumericGoalKey, number> = {
   goal_sleep: 480, // minutes
 };
 
-const Ctx = createContext<SettingsState | undefined>(undefined);
+const SettingsContext = createContext<SettingsState | undefined>(undefined);
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const { data, loading, reload } = useApi(() => getJson<{ items: SettingRow[] }>("/api/v1/settings"), []);
@@ -63,15 +63,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const getOn = useCallback(
     (key: string, day: string) =>
-      rows.find((r) => r.key === key && r.validFrom <= day && (!r.expiresAt || r.expiresAt > day))?.value,
+      rows.find((row) => row.key === key && row.validFrom <= day && (!row.expiresAt || row.expiresAt > day))?.value,
     [rows],
   );
   const get = useCallback(
-    (key: string) => rows.find((r) => r.key === key && !r.expiresAt)?.value,
+    (key: string) => rows.find((row) => row.key === key && !row.expiresAt)?.value,
     [rows],
   );
 
-  const prefs: Prefs = useMemo(
+  const prefs: UserPreferences = useMemo(
     () => ({
       timezone: get("user_timezone") || Intl.DateTimeFormat().resolvedOptions().timeZone,
       locale: get("user_locale") || "en",
@@ -83,9 +83,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const goalOn = useCallback(
     (key: NumericGoalKey, day: string) => {
-      const v = getOn(key, day);
-      const n = v === undefined ? NaN : Number(v);
-      return isFinite(n) ? n : DEFAULT_GOALS[key];
+      const rawValue = getOn(key, day);
+      const parsed = rawValue === undefined ? NaN : Number(rawValue);
+      return isFinite(parsed) ? parsed : DEFAULT_GOALS[key];
     },
     [getOn],
   );
@@ -95,7 +95,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [getOn],
   );
 
-  const history = useCallback((key: string) => rows.filter((r) => r.key === key), [rows]);
+  const history = useCallback((key: string) => rows.filter((row) => row.key === key), [rows]);
 
   const save = useCallback(
     async (key: string, value: string, validFrom?: string) => {
@@ -105,11 +105,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
-  return <Ctx.Provider value={{ loading, rows, prefs, get, getOn, goalOn, weightGoalOn, history, save, reload }}>{children}</Ctx.Provider>;
+  return (
+    <SettingsContext.Provider value={{ loading, rows, prefs, get, getOn, goalOn, weightGoalOn, history, save, reload }}>
+      {children}
+    </SettingsContext.Provider>
+  );
 }
 
 export function useSettings(): SettingsState {
-  const c = useContext(Ctx);
-  if (!c) throw new Error("useSettings must be used within SettingsProvider");
-  return c;
+  const context = useContext(SettingsContext);
+  if (!context) throw new Error("useSettings must be used within SettingsProvider");
+  return context;
 }

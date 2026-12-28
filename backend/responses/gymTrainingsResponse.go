@@ -9,7 +9,7 @@ type SetValue struct {
 
 type TrainingExercise struct {
 	ID                 int64     `json:"id"`
-	SeqOrder           int       `json:"seqOrder"`
+	SequenceOrder      int       `json:"sequenceOrder"`
 	SupersetGroup      *int      `json:"supersetGroup"`
 	ExerciseNameID     int64     `json:"exerciseNameId"`
 	ExerciseName       string    `json:"exerciseName"`
@@ -46,13 +46,13 @@ type TrainingsResponse struct {
 }
 
 type ProgressionPoint struct {
-	TrainingID int64     `json:"trainingId"`
-	ActivityID string    `json:"activityId"`
-	StartedAt  string    `json:"startedAt"`
-	TypeName   string    `json:"typeName"`
-	SugBefore  *SetValue `json:"suggestedBefore"`
-	Actual     SetValue  `json:"actual"`
-	SugAfter   SetValue  `json:"suggestedAfter"`
+	TrainingID      int64     `json:"trainingId"`
+	ActivityID      string    `json:"activityId"`
+	StartedAt       string    `json:"startedAt"`
+	TypeName        string    `json:"typeName"`
+	SuggestedBefore *SetValue `json:"suggestedBefore"`
+	Actual          SetValue  `json:"actual"`
+	SuggestedAfter  SetValue  `json:"suggestedAfter"`
 }
 
 type ProgressionResponse struct {

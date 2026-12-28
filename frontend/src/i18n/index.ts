@@ -3,32 +3,32 @@
  * so each feature owns its own file (e.g. locales/en/home.json) and adds its own keys.
  * Usage: const { t } = useT();  t("nav.home");  t("activity.heart_rate.avg", { bpm: 120 })
  */
-type Dict = { [k: string]: string | Dict };
+type Dictionary = { [key: string]: string | Dictionary };
 
-const modules = import.meta.glob<Dict>("../locales/en/*.json", { eager: true, import: "default" });
+const modules = import.meta.glob<Dictionary>("../locales/en/*.json", { eager: true, import: "default" });
 
-function merge(a: Dict, b: Dict): Dict {
-  const out: Dict = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    const cur = out[k];
-    out[k] = typeof v === "object" && typeof cur === "object" ? merge(cur, v) : v;
+function merge(base: Dictionary, override: Dictionary): Dictionary {
+  const result: Dictionary = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    const current = result[key];
+    result[key] = typeof value === "object" && typeof current === "object" ? merge(current, value) : value;
   }
-  return out;
+  return result;
 }
 
-const dictionary: Dict = Object.values(modules).reduce<Dict>((acc, m) => merge(acc, m), {});
+const dictionary: Dictionary = Object.values(modules).reduce<Dictionary>((accumulator, entry) => merge(accumulator, entry), {});
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  let cur: string | Dict | undefined = dictionary;
+  let current: string | Dictionary | undefined = dictionary;
   for (const part of key.split(".")) {
-    if (typeof cur !== "object") {
-      cur = undefined;
+    if (typeof current !== "object") {
+      current = undefined;
       break;
     }
-    cur = cur[part];
+    current = current[part];
   }
-  if (typeof cur !== "string") return key; // visible fallback, easy to spot missing keys
-  return vars ? cur.replace(/\{(\w+)\}/g, (_, n) => String(vars[n] ?? `{${n}}`)) : cur;
+  if (typeof current !== "string") return key; // visible fallback, easy to spot missing keys
+  return vars ? current.replace(/\{(\w+)\}/g, (_, varName) => String(vars[varName] ?? `{${varName}}`)) : current;
 }
 
 export function useT() {

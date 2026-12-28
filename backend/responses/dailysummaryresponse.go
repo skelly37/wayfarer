@@ -25,7 +25,7 @@ type HeartRate struct {
 type DailyVitals struct {
 	BreathsPerMinute     float64 `json:"breathsPerMinute"`
 	HeartRateVariability float64 `json:"heartRateVariability"`
-	AverageSaturation    float64 `json:"avgSaturation"`
+	AverageSaturation    float64 `json:"averageSaturation"`
 	MinSaturation        float64 `json:"minSaturation"`
 	MaxSaturation        float64 `json:"maxSaturation"`
 	RestingHeartRate     int64   `json:"restingHeartRate"`

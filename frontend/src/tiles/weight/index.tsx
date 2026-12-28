@@ -2,94 +2,94 @@ import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Responsiv
 import type { WeightPoint } from "../../api/types";
 import { t } from "../../i18n";
 import type { WeightGoalRange } from "../../settings/SettingsContext";
-import { dayOf, fmtAvg, fmtDate, fmtNumber, fmtTime, fmtWeightAvgKg, fmtWeightKg, fmtWeightRange } from "../../utils/format";
-import type { Prefs } from "../../utils/format";
-import { Empty, GOAL_MET_COLOR, Shell, Stat, gridProps, mean, tooltipStyle, usePrefs } from "../_shared/common";
+import { dayOf, formatAverage, formatDate, formatNumber, formatTime, formatWeightAverageKg, formatWeightKg, formatWeightRange } from "../../utils/format";
+import type { UserPreferences } from "../../utils/format";
+import { Empty, GOAL_MET_COLOR, Shell, Stat, gridProps, mean, tooltipStyle, usePreferences } from "../_shared/common";
 import type { ModalContentProps, TileDefinition, TileProps } from "../types";
 
-const toUnit = (kg: number, p: Prefs) => (p.units === "metric" ? kg : kg * 2.20462);
-const unitLabel = (p: Prefs) => (p.units === "metric" ? "kg" : "lb");
+const toUnit = (kg: number, prefs: UserPreferences) => (prefs.units === "metric" ? kg : kg * 2.20462);
+const unitLabel = (prefs: UserPreferences) => (prefs.units === "metric" ? "kg" : "lb");
 
-function movingAvgSeriesKg(pts: WeightPoint[], lookback: WeightPoint[] = []): (number | null)[] {
-  const all = lookback.length ? [...lookback, ...pts] : pts;
-  return pts.map((pt) => {
-    const tMs = new Date(pt.time).getTime();
-    const win = all.filter((q) => {
-      const qMs = new Date(q.time).getTime();
-      return qMs <= tMs && tMs - qMs <= 7 * 86400_000;
+function movingAverageSeriesKg(points: WeightPoint[], lookback: WeightPoint[] = []): (number | null)[] {
+  const all = lookback.length ? [...lookback, ...points] : points;
+  return points.map((point) => {
+    const pointMs = new Date(point.time).getTime();
+    const windowPoints = all.filter((other) => {
+      const otherMs = new Date(other.time).getTime();
+      return otherMs <= pointMs && pointMs - otherMs <= 7 * 86400_000;
     });
-    return mean(win.map((q) => q.kg));
+    return mean(windowPoints.map((other) => other.kilograms));
   });
 }
 
-function latestMovingAvgKg(pts: WeightPoint[], lookback: WeightPoint[] = []): number | null {
-  if (!pts.length) return null;
-  const series = movingAvgSeriesKg(pts, lookback);
+function latestMovingAverageKg(points: WeightPoint[], lookback: WeightPoint[] = []): number | null {
+  if (!points.length) return null;
+  const series = movingAverageSeriesKg(points, lookback);
   return series[series.length - 1] ?? null;
 }
 
-function withMovingAvg(pts: WeightPoint[], p: Prefs, lookback: WeightPoint[] = []) {
-  const maSeries = movingAvgSeriesKg(pts, lookback);
-  return pts.map((pt, idx) => {
-    const maKg = maSeries[idx];
+function withMovingAverage(points: WeightPoint[], prefs: UserPreferences, lookback: WeightPoint[] = []) {
+  const movingAvgSeries = movingAverageSeriesKg(points, lookback);
+  return points.map((point, idx) => {
+    const movingAvgKg = movingAvgSeries[idx];
     return {
       idx,
-      ms: new Date(pt.time).getTime(),
-      date: fmtDate(pt.time, p, { month: "short", day: "numeric" }),
-      v: Number(toUnit(pt.kg, p).toFixed(2)),
-      ma: maKg != null ? Number(toUnit(maKg, p).toFixed(2)) : null,
+      ms: new Date(point.time).getTime(),
+      date: formatDate(point.time, prefs, { month: "short", day: "numeric" }),
+      v: Number(toUnit(point.kilograms, prefs).toFixed(2)),
+      ma: movingAvgKg != null ? Number(toUnit(movingAvgKg, prefs).toFixed(2)) : null,
     };
   });
 }
 
-interface GoalEval {
+interface WeightGoalStatus {
   within: boolean;
   diffKg: number;
 }
 
-function evalWeightGoal(maKg: number | null, target: WeightGoalRange | null): GoalEval | null {
-  if (maKg == null || target == null) return null;
-  if (maKg >= target.min && maKg <= target.max) return { within: true, diffKg: 0 };
+function evaluateWeightGoal(movingAvgKg: number | null, target: WeightGoalRange | null): WeightGoalStatus | null {
+  if (movingAvgKg == null || target == null) return null;
+  if (movingAvgKg >= target.min && movingAvgKg <= target.max) return { within: true, diffKg: 0 };
   return {
     within: false,
-    diffKg: maKg > target.max ? maKg - target.max : maKg - target.min,
+    diffKg: movingAvgKg > target.max ? movingAvgKg - target.max : movingAvgKg - target.min,
   };
 }
 
-function fmtGoalStatus(status: GoalEval, p: Prefs): string {
+function formatGoalStatus(status: WeightGoalStatus, prefs: UserPreferences): string {
   if (status.within) return t("tiles.weight.within_goal");
-  return t("tiles.weight.to_goal", { diff: (status.diffKg > 0 ? "+" : "") + fmtWeightAvgKg(status.diffKg, p) });
+  return t("tiles.weight.to_goal", { diff: (status.diffKg > 0 ? "+" : "") + formatWeightAverageKg(status.diffKg, prefs) });
 }
 
 function WeightChart({
-  pts,
+  points,
   lookback,
   target,
   showMa,
   compact,
 }: {
-  pts: WeightPoint[];
+  points: WeightPoint[];
   lookback?: WeightPoint[];
   target: WeightGoalRange | null;
   showMa?: boolean;
   compact?: boolean;
 }) {
-  const p = usePrefs();
-  if (!pts.length) return <Empty />;
-  const data = withMovingAvg(pts, p, lookback);
-  const minTgt = target != null ? toUnit(target.min, p) : null;
-  const maxTgt = target != null ? toUnit(target.max, p) : null;
+  const prefs = usePreferences();
+  if (!points.length) return <Empty />;
+  const data = withMovingAverage(points, prefs, lookback);
+  const minTarget = target != null ? toUnit(target.min, prefs) : null;
+  const maxTarget = target != null ? toUnit(target.max, prefs) : null;
 
-  const yValues = data.flatMap((d) => (showMa && d.ma != null ? [d.v, d.ma] : [d.v]));
-  if (minTgt != null) yValues.push(minTgt);
-  if (maxTgt != null) yValues.push(maxTgt);
+  const yValues = data.flatMap((entry) => (showMa && entry.ma != null ? [entry.v, entry.ma] : [entry.v]));
+  if (minTarget != null) yValues.push(minTarget);
+  if (maxTarget != null) yValues.push(maxTarget);
   const rawMin = Math.min(...yValues);
   const rawMax = Math.max(...yValues);
   const pad = Math.max(0.5, (rawMax - rawMin) * 0.12);
-  const domMin = Math.floor((rawMin - pad) * 2) / 2;
-  const domMax = Math.ceil((rawMax + pad) * 2) / 2;
-  const maxNearTop = maxTgt != null && domMax > domMin && maxTgt >= domMax - (domMax - domMin) * 0.15;
-  const minNearBottom = minTgt != null && domMax > domMin && minTgt <= domMin + (domMax - domMin) * 0.15;
+  const domainMin = Math.floor((rawMin - pad) * 2) / 2;
+  const domainMax = Math.ceil((rawMax + pad) * 2) / 2;
+  const maxNearTop = maxTarget != null && domainMax > domainMin && maxTarget >= domainMax - (domainMax - domainMin) * 0.15;
+  const minNearBottom = minTarget != null && domainMax > domainMin && minTarget <= domainMin + (domainMax - domainMin) * 0.15;
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -102,41 +102,41 @@ function WeightChart({
           domain={["dataMin", "dataMax"]}
           hide={compact}
           minTickGap={24}
-          tickFormatter={(ms: number) => fmtDate(new Date(ms).toISOString(), p, { month: "short", day: "numeric" })}
+          tickFormatter={(ms: number) => formatDate(new Date(ms).toISOString(), prefs, { month: "short", day: "numeric" })}
         />
         <YAxis
           hide={compact}
           width={42}
-          domain={[domMin, domMax]}
-          tickFormatter={(v: number) => fmtNumber(v, p, 1)}
+          domain={[domainMin, domainMax]}
+          tickFormatter={(value: number) => formatNumber(value, prefs, 1)}
         />
         {!compact && (
           <Tooltip
             contentStyle={tooltipStyle}
-            labelFormatter={(ms) => fmtDate(new Date(Number(ms)).toISOString(), p)}
-            formatter={(v, name) => [`${fmtAvg(Number(v), p, 2)} ${unitLabel(p)}`, String(name)]}
+            labelFormatter={(ms) => formatDate(new Date(Number(ms)).toISOString(), prefs)}
+            formatter={(value, name) => [`${formatAverage(Number(value), prefs, 2)} ${unitLabel(prefs)}`, String(name)]}
           />
         )}
-        {target != null && minTgt != null && maxTgt != null && target.max > target.min && (
+        {target != null && minTarget != null && maxTarget != null && target.max > target.min && (
           <>
-            <ReferenceArea y1={minTgt} y2={maxTgt} fill={GOAL_MET_COLOR} fillOpacity={0.12} />
+            <ReferenceArea y1={minTarget} y2={maxTarget} fill={GOAL_MET_COLOR} fillOpacity={0.12} />
             <ReferenceLine
-              y={maxTgt}
+              y={maxTarget}
               stroke={GOAL_MET_COLOR}
               strokeDasharray="4 4"
               label={{
-                value: compact ? fmtWeightKg(target.max, p) : `${t("tiles.weight.max_target")} ${fmtWeightKg(target.max, p)}`,
+                value: compact ? formatWeightKg(target.max, prefs) : `${t("tiles.weight.max_target")} ${formatWeightKg(target.max, prefs)}`,
                 position: maxNearTop ? "insideBottomLeft" : "insideTopLeft",
                 fontSize: 10,
                 fill: GOAL_MET_COLOR,
               }}
             />
             <ReferenceLine
-              y={minTgt}
+              y={minTarget}
               stroke={GOAL_MET_COLOR}
               strokeDasharray="4 4"
               label={{
-                value: compact ? fmtWeightKg(target.min, p) : `${t("tiles.weight.min_target")} ${fmtWeightKg(target.min, p)}`,
+                value: compact ? formatWeightKg(target.min, prefs) : `${t("tiles.weight.min_target")} ${formatWeightKg(target.min, prefs)}`,
                 position: minNearBottom ? "insideTopLeft" : "insideBottomLeft",
                 fontSize: 10,
                 fill: GOAL_MET_COLOR,
@@ -144,13 +144,13 @@ function WeightChart({
             />
           </>
         )}
-        {target != null && minTgt != null && target.max === target.min && (
+        {target != null && minTarget != null && target.max === target.min && (
           <ReferenceLine
-            y={minTgt}
+            y={minTarget}
             stroke={GOAL_MET_COLOR}
             strokeDasharray="4 4"
             label={{
-              value: compact ? fmtWeightKg(target.min, p) : t("tiles.weight.target", { target: fmtWeightKg(target.min, p) }),
+              value: compact ? formatWeightKg(target.min, prefs) : t("tiles.weight.target", { target: formatWeightKg(target.min, prefs) }),
               position: maxNearTop ? "insideBottomLeft" : "insideTopLeft",
               fontSize: 10,
               fill: GOAL_MET_COLOR,
@@ -165,30 +165,30 @@ function WeightChart({
 }
 
 function Tile({ size, data, onOpen }: TileProps) {
-  const p = usePrefs();
+  const prefs = usePreferences();
   const title = t("tiles.weight.title");
-  const pts = data.weight ?? [];
+  const points = data.weight ?? [];
 
   if (data.mode === "home") {
-    if (!pts.length) return <Shell title={title} size={size} onClick={onOpen}><Empty /></Shell>;
-    const last = pts[pts.length - 1];
-    const lastDay = dayOf(last.time, p.timezone);
+    if (!points.length) return <Shell title={title} size={size} onClick={onOpen}><Empty loading={data.loading} /></Shell>;
+    const last = points[points.length - 1];
+    const lastDay = dayOf(last.time, prefs.timezone);
     const isToday = lastDay === data.date;
     const target = data.weightGoal();
-    const maKg = latestMovingAvgKg(pts);
-    const status = evalWeightGoal(maKg, target);
-    const statusCls = status == null ? "" : status.within ? "goal-met" : "goal-missed";
+    const movingAvgKg = latestMovingAverageKg(points);
+    const status = evaluateWeightGoal(movingAvgKg, target);
+    const statusClass = status == null ? "" : status.within ? "goal-met" : "goal-missed";
 
     const kpi = (
       <>
-        <div className="tl-big">{fmtWeightKg(last.kg, p)}</div>
-        {!isToday && <div className="tl-sub">{fmtDate(lastDay, p, { month: "short", day: "numeric" })}</div>}
-        <div className="tl-sub">
-          {t("tiles.weight.trend_ma")}: <span className={statusCls}>{fmtWeightAvgKg(maKg, p)}</span>
+        <div className="tile-value-primary">{formatWeightKg(last.kilograms, prefs)}</div>
+        {!isToday && <div className="tile-subtitle">{formatDate(lastDay, prefs, { month: "short", day: "numeric" })}</div>}
+        <div className="tile-subtitle">
+          {t("tiles.weight.trend_ma")}: <span className={statusClass}>{formatWeightAverageKg(movingAvgKg, prefs)}</span>
         </div>
-        <div className="tl-sub">
-          {target != null ? t("tiles.weight.target", { target: fmtWeightRange(target, p) }) : t("tiles.common.no_goal")}
-          {status != null && <span className={statusCls || undefined}> • {fmtGoalStatus(status, p)}</span>}
+        <div className="tile-subtitle">
+          {target != null ? t("tiles.weight.target", { target: formatWeightRange(target, prefs) }) : t("tiles.common.no_goal")}
+          {status != null && <span className={statusClass || undefined}> • {formatGoalStatus(status, prefs)}</span>}
         </div>
       </>
     );
@@ -198,36 +198,36 @@ function Tile({ size, data, onOpen }: TileProps) {
     }
     return (
       <Shell title={title} size={size} onClick={onOpen}>
-        <div className={size === "2x1" ? "tl-row" : "tl-col"} style={{ flex: 1, minHeight: 0 }}>
-          <div className={size === "2x1" ? "tl-col fixed" : "tl-col"}>{kpi}</div>
-          <div className="tl-chart"><WeightChart pts={pts} target={target} showMa compact={size === "2x1"} /></div>
+        <div className={size === "2x1" ? "tile-row" : "tile-column"} style={{ flex: 1, minHeight: 0 }}>
+          <div className={size === "2x1" ? "tile-column is-fixed" : "tile-column"}>{kpi}</div>
+          <div className="tile-chart"><WeightChart points={points} target={target} showMa compact={size === "2x1"} /></div>
         </div>
       </Shell>
     );
   }
 
   // Summaries mode
-  if (!pts.length) return <Shell title={title} size={size} onClick={onOpen}><Empty /></Shell>;
-  const avgKg = mean(pts.map((pt) => pt.kg));
-  const maKg = latestMovingAvgKg(pts, data.prevWeight);
-  const endKg = pts[pts.length - 1].kg;
-  const changeKg = pts.length >= 2 ? endKg - pts[0].kg : null;
+  if (!points.length) return <Shell title={title} size={size} onClick={onOpen}><Empty loading={data.loading} /></Shell>;
+  const avgKg = mean(points.map((point) => point.kilograms));
+  const movingAvgKg = latestMovingAverageKg(points, data.prevWeight);
+  const endKg = points[points.length - 1].kilograms;
+  const changeKg = points.length >= 2 ? endKg - points[0].kilograms : null;
   const target = data.weightGoalOn(data.range.to);
-  const status = evalWeightGoal(maKg, target);
-  const statusCls = status == null ? "" : status.within ? "goal-met" : "goal-missed";
+  const status = evaluateWeightGoal(movingAvgKg, target);
+  const statusClass = status == null ? "" : status.within ? "goal-met" : "goal-missed";
 
   const kpi = (
     <>
-      <div className="tl-big">{fmtWeightAvgKg(avgKg, p)}</div>
-      <div className="tl-sub">
-        {t("tiles.weight.avg")} • {t("tiles.weight.trend_ma")}: <span className={statusCls}>{fmtWeightAvgKg(maKg, p)}</span>
+      <div className="tile-value-primary">{formatWeightAverageKg(avgKg, prefs)}</div>
+      <div className="tile-subtitle">
+        {t("tiles.weight.avg")} • {t("tiles.weight.trend_ma")}: <span className={statusClass}>{formatWeightAverageKg(movingAvgKg, prefs)}</span>
       </div>
-      <div className="tl-sub">
-        {changeKg != null ? `${t("tiles.weight.change")}: ${(changeKg > 0 ? "+" : "") + fmtWeightKg(changeKg, p)}` : ""}
+      <div className="tile-subtitle">
+        {changeKg != null ? `${t("tiles.weight.change")}: ${(changeKg > 0 ? "+" : "") + formatWeightKg(changeKg, prefs)}` : ""}
         {status != null && (
-          <span className={statusCls || undefined}>
+          <span className={statusClass || undefined}>
             {changeKg != null ? " • " : ""}
-            {fmtGoalStatus(status, p)}
+            {formatGoalStatus(status, prefs)}
           </span>
         )}
       </div>
@@ -239,101 +239,101 @@ function Tile({ size, data, onOpen }: TileProps) {
   }
   return (
     <Shell title={title} size={size} onClick={onOpen}>
-      <div className={size === "2x1" ? "tl-row" : "tl-col"} style={{ flex: 1, minHeight: 0 }}>
-        <div className={size === "2x1" ? "tl-col fixed" : "tl-col"}>{kpi}</div>
-        <div className="tl-chart"><WeightChart pts={pts} lookback={data.prevWeight} target={target} showMa compact={size === "2x1"} /></div>
+      <div className={size === "2x1" ? "tile-row" : "tile-column"} style={{ flex: 1, minHeight: 0 }}>
+        <div className={size === "2x1" ? "tile-column is-fixed" : "tile-column"}>{kpi}</div>
+        <div className="tile-chart"><WeightChart points={points} lookback={data.prevWeight} target={target} showMa compact={size === "2x1"} /></div>
       </div>
     </Shell>
   );
 }
 
 function Modal({ data }: ModalContentProps) {
-  const p = usePrefs();
-  const pts = data.weight ?? [];
+  const prefs = usePreferences();
+  const points = data.weight ?? [];
 
   if (data.mode === "home") {
-    const dayPts = pts.filter((pt) => dayOf(pt.time, p.timezone) === data.date);
+    const dayPoints = points.filter((point) => dayOf(point.time, prefs.timezone) === data.date);
     const target = data.weightGoal();
-    const last = pts[pts.length - 1];
-    const maKg = latestMovingAvgKg(pts);
-    const status = evalWeightGoal(maKg, target);
-    const statusCls = status == null ? undefined : status.within ? "goal-met" : "goal-missed";
+    const last = points[points.length - 1];
+    const movingAvgKg = latestMovingAverageKg(points);
+    const status = evaluateWeightGoal(movingAvgKg, target);
+    const statusClass = status == null ? undefined : status.within ? "goal-met" : "goal-missed";
     return (
-      <div className="tl-modal">
-        <div className="tl-stats">
-          <Stat label={t("tiles.weight.title")} value={last ? fmtWeightKg(last.kg, p) : "—"} />
-          <Stat label={t("tiles.weight.trend_ma")} value={fmtWeightAvgKg(maKg, p)} valueClassName={statusCls} />
-          <Stat label={t("tiles.weight.min_target_weight")} value={target != null ? fmtWeightKg(target.min, p) : "—"} />
-          <Stat label={t("tiles.weight.max_target_weight")} value={target != null ? fmtWeightKg(target.max, p) : "—"} />
+      <div className="tile-modal">
+        <div className="tile-stats">
+          <Stat label={t("tiles.weight.title")} value={last ? formatWeightKg(last.kilograms, prefs) : "—"} />
+          <Stat label={t("tiles.weight.trend_ma")} value={formatWeightAverageKg(movingAvgKg, prefs)} valueClassName={statusClass} />
+          <Stat label={t("tiles.weight.min_target_weight")} value={target != null ? formatWeightKg(target.min, prefs) : "—"} />
+          <Stat label={t("tiles.weight.max_target_weight")} value={target != null ? formatWeightKg(target.max, prefs) : "—"} />
           {status != null && (
-            <Stat label={t("tiles.weight.goal_status")} value={fmtGoalStatus(status, p)} valueClassName={statusCls} />
+            <Stat label={t("tiles.weight.goal_status")} value={formatGoalStatus(status, prefs)} valueClassName={statusClass} />
           )}
         </div>
-        <div className="tl-chart-fixed"><WeightChart pts={pts} target={target} showMa /></div>
-        <h4 className="tl-section">{t("tiles.weight.measurements")}</h4>
-        {dayPts.length ? (
-          <table className="tl-table">
+        <div className="tile-chart-fixed"><WeightChart points={points} target={target} showMa /></div>
+        <h4 className="tile-section-heading">{t("tiles.weight.measurements")}</h4>
+        {dayPoints.length ? (
+          <table className="tile-table">
             <thead>
               <tr><th>{t("tiles.weight.time")}</th><th>{t("tiles.weight.value")}</th></tr>
             </thead>
             <tbody>
-              {dayPts.map((pt) => (
-                <tr key={pt.time}>
-                  <td>{fmtTime(pt.time, p)}</td>
-                  <td>{fmtWeightKg(pt.kg, p)}</td>
+              {dayPoints.map((point) => (
+                <tr key={point.time}>
+                  <td>{formatTime(point.time, prefs)}</td>
+                  <td>{formatWeightKg(point.kilograms, prefs)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : <Empty />}
+        ) : <Empty loading={data.loading} />}
       </div>
     );
   }
 
   const target = data.weightGoalOn(data.range.to);
-  const startKg = pts[0]?.kg ?? null;
-  const endKg = pts[pts.length - 1]?.kg ?? null;
+  const startKg = points[0]?.kilograms ?? null;
+  const endKg = points[points.length - 1]?.kilograms ?? null;
   const netKg = startKg != null && endKg != null ? endKg - startKg : null;
-  const avgKg = mean(pts.map((pt) => pt.kg));
-  const maKg = latestMovingAvgKg(pts, data.prevWeight);
-  const minKg = pts.length ? Math.min(...pts.map((pt) => pt.kg)) : null;
-  const maxKg = pts.length ? Math.max(...pts.map((pt) => pt.kg)) : null;
-  const status = evalWeightGoal(maKg, target);
-  const statusCls = status == null ? undefined : status.within ? "goal-met" : "goal-missed";
+  const avgKg = mean(points.map((point) => point.kilograms));
+  const movingAvgKg = latestMovingAverageKg(points, data.prevWeight);
+  const minKg = points.length ? Math.min(...points.map((point) => point.kilograms)) : null;
+  const maxKg = points.length ? Math.max(...points.map((point) => point.kilograms)) : null;
+  const status = evaluateWeightGoal(movingAvgKg, target);
+  const statusClass = status == null ? undefined : status.within ? "goal-met" : "goal-missed";
 
   return (
-    <div className="tl-modal">
-      <div className="tl-stats">
-        <Stat label={t("tiles.weight.start")} value={fmtWeightKg(startKg, p)} />
-        <Stat label={t("tiles.weight.end")} value={fmtWeightKg(endKg, p)} />
-        <Stat label={t("tiles.weight.change")} value={netKg != null ? (netKg > 0 ? "+" : "") + fmtWeightKg(netKg, p) : "—"} />
-        <Stat label={t("tiles.weight.avg")} value={fmtWeightAvgKg(avgKg, p)} />
-        <Stat label={t("tiles.weight.trend_ma")} value={fmtWeightAvgKg(maKg, p)} valueClassName={statusCls} />
-        <Stat label={t("tiles.weight.min_weight")} value={fmtWeightKg(minKg, p)} />
-        <Stat label={t("tiles.weight.max_weight")} value={fmtWeightKg(maxKg, p)} />
-        <Stat label={t("tiles.weight.min_target_weight")} value={target != null ? fmtWeightKg(target.min, p) : "—"} />
-        <Stat label={t("tiles.weight.max_target_weight")} value={target != null ? fmtWeightKg(target.max, p) : "—"} />
+    <div className="tile-modal">
+      <div className="tile-stats">
+        <Stat label={t("tiles.weight.start")} value={formatWeightKg(startKg, prefs)} />
+        <Stat label={t("tiles.weight.end")} value={formatWeightKg(endKg, prefs)} />
+        <Stat label={t("tiles.weight.change")} value={netKg != null ? (netKg > 0 ? "+" : "") + formatWeightKg(netKg, prefs) : "—"} />
+        <Stat label={t("tiles.weight.avg")} value={formatWeightAverageKg(avgKg, prefs)} />
+        <Stat label={t("tiles.weight.trend_ma")} value={formatWeightAverageKg(movingAvgKg, prefs)} valueClassName={statusClass} />
+        <Stat label={t("tiles.weight.min_weight")} value={formatWeightKg(minKg, prefs)} />
+        <Stat label={t("tiles.weight.max_weight")} value={formatWeightKg(maxKg, prefs)} />
+        <Stat label={t("tiles.weight.min_target_weight")} value={target != null ? formatWeightKg(target.min, prefs) : "—"} />
+        <Stat label={t("tiles.weight.max_target_weight")} value={target != null ? formatWeightKg(target.max, prefs) : "—"} />
         {status != null && (
-          <Stat label={t("tiles.weight.goal_status")} value={fmtGoalStatus(status, p)} valueClassName={statusCls} />
+          <Stat label={t("tiles.weight.goal_status")} value={formatGoalStatus(status, prefs)} valueClassName={statusClass} />
         )}
       </div>
-      <div className="tl-chart-fixed" style={{ height: 260 }}><WeightChart pts={pts} lookback={data.prevWeight} target={target} showMa /></div>
-      <h4 className="tl-section">{t("tiles.weight.measurements")}</h4>
-      {pts.length ? (
-        <table className="tl-table">
+      <div className="tile-chart-fixed" style={{ height: 260 }}><WeightChart points={points} lookback={data.prevWeight} target={target} showMa /></div>
+      <h4 className="tile-section-heading">{t("tiles.weight.measurements")}</h4>
+      {points.length ? (
+        <table className="tile-table">
           <thead>
             <tr><th>{t("tiles.weight.time")}</th><th>{t("tiles.weight.value")}</th></tr>
           </thead>
           <tbody>
-            {[...pts].reverse().map((pt) => (
-              <tr key={pt.time}>
-                <td>{fmtDate(pt.time, p)} {fmtTime(pt.time, p)}</td>
-                <td>{fmtWeightKg(pt.kg, p)}</td>
+            {[...points].reverse().map((point) => (
+              <tr key={point.time}>
+                <td>{formatDate(point.time, prefs)} {formatTime(point.time, prefs)}</td>
+                <td>{formatWeightKg(point.kilograms, prefs)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      ) : <Empty />}
+      ) : <Empty loading={data.loading} />}
     </div>
   );
 }

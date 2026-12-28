@@ -1,12 +1,12 @@
 import { t } from "../../i18n";
 import { useSettings } from "../../settings/SettingsContext";
-import { fmtAvg, fmtDuration } from "../../utils/format";
+import { formatAverage, formatDuration } from "../../utils/format";
 import { HR_ZONE_COLOR, HR_ZONE_ORDER } from "../../utils/heartRate";
 import type { HrZone, HrZoneType } from "../../utils/heartRate";
 import "./HeartRateZones.css";
 
-const zoneRangeText = (z: HrZoneType, zones?: HrZone[]): string => {
-  const found = zones?.find((x) => x.type === z);
+const zoneRangeText = (zoneType: HrZoneType, zones?: HrZone[]): string => {
+  const found = zones?.find((entry) => entry.type === zoneType);
   return found ? ` (${found.rangeLabel} ${t("tiles_hr.bpm")})` : "";
 };
 
@@ -14,26 +14,26 @@ export function ZoneBar({
   zoneSec,
   zones,
   hover,
-  formatTime = fmtDuration,
+  formatTime = formatDuration,
 }: {
   zoneSec: Record<string, number>;
   zones?: HrZone[];
   hover?: string | null;
   formatTime?: (sec: number) => string;
 }) {
-  const total = HR_ZONE_ORDER.reduce((a, z) => a + (zoneSec[z] ?? 0), 0);
+  const total = HR_ZONE_ORDER.reduce((sum, zone) => sum + (zoneSec[zone] ?? 0), 0);
   return (
-    <div className="hr-zonebar">
+    <div className="hr-zone-bar">
       {total > 0 &&
-        HR_ZONE_ORDER.map((z) => {
-          const sec = zoneSec[z] ?? 0;
-          if (sec <= 0) return null;
+        HR_ZONE_ORDER.map((zone) => {
+          const seconds = zoneSec[zone] ?? 0;
+          if (seconds <= 0) return null;
           return (
             <div
-              key={z}
-              title={`${t(`tiles_hr.zone.${z}`)}${zoneRangeText(z, zones)}: ${formatTime(sec)}`}
-              className={hover && hover !== z ? "dim" : ""}
-              style={{ width: `${(sec / total) * 100}%`, background: HR_ZONE_COLOR[z] }}
+              key={zone}
+              title={`${t(`tiles_hr.zone.${zone}`)}${zoneRangeText(zone, zones)}: ${formatTime(seconds)}`}
+              className={hover && hover !== zone ? "is-dimmed" : ""}
+              style={{ width: `${(seconds / total) * 100}%`, background: HR_ZONE_COLOR[zone] }}
             />
           );
         })}
@@ -43,11 +43,11 @@ export function ZoneBar({
 
 export function ZoneChips({ zoneSec, zones }: { zoneSec: Record<string, number>; zones?: HrZone[] }) {
   return (
-    <div className="hr-chips">
-      {HR_ZONE_ORDER.map((z) => (
-        <span key={z} className="hr-chip" title={zoneRangeText(z, zones).trim() || undefined}>
-          <i className="hr-dot" style={{ background: HR_ZONE_COLOR[z] }} />
-          {t(`tiles_hr.zone.${z}`)} {fmtDuration(zoneSec[z] ?? 0)}
+    <div className="hr-zone-chips">
+      {HR_ZONE_ORDER.map((zone) => (
+        <span key={zone} className="hr-zone-chip" title={zoneRangeText(zone, zones).trim() || undefined}>
+          <i className="hr-zone-dot" style={{ background: HR_ZONE_COLOR[zone] }} />
+          {t(`tiles_hr.zone.${zone}`)} {formatDuration(zoneSec[zone] ?? 0)}
         </span>
       ))}
     </div>
@@ -60,47 +60,47 @@ export function ZoneTable({
   zones,
   hover,
   setHover,
-  formatTime = fmtDuration,
+  formatTime = formatDuration,
 }: {
   zoneSec: Record<string, number>;
   totalSec: number;
   zones?: HrZone[];
   hover: string | null;
-  setHover: (z: string | null) => void;
+  setHover: (zone: string | null) => void;
   formatTime?: (sec: number) => string;
 }) {
   const { prefs } = useSettings();
   const hasRanges = !!zones && zones.length > 0;
   return (
-    <table className="hr-table">
+    <table className="hr-zone-table">
       <thead>
         <tr>
           <th>{t("tiles_hr.zoneCol")}</th>
           {hasRanges && <th>{t("tiles_hr.rangeCol")}</th>}
-          <th className="num">{t("tiles_hr.timeCol")}</th>
-          <th className="num">{t("tiles_hr.pctCol")}</th>
+          <th className="cell-numeric">{t("tiles_hr.timeCol")}</th>
+          <th className="cell-numeric">{t("tiles_hr.pctCol")}</th>
         </tr>
       </thead>
       <tbody>
-        {HR_ZONE_ORDER.map((z) => {
-          const s = zoneSec[z] ?? 0;
-          const found = zones?.find((x) => x.type === z);
+        {HR_ZONE_ORDER.map((zone) => {
+          const seconds = zoneSec[zone] ?? 0;
+          const found = zones?.find((entry) => entry.type === zone);
           return (
             <tr
-              key={z}
-              className={hover === z ? "hl" : ""}
-              onMouseEnter={() => setHover(z)}
+              key={zone}
+              className={hover === zone ? "is-highlighted" : ""}
+              onMouseEnter={() => setHover(zone)}
               onMouseLeave={() => setHover(null)}
             >
               <td>
-                <span className="hr-chip">
-                  <i className="hr-dot" style={{ background: HR_ZONE_COLOR[z] }} />
-                  {t(`tiles_hr.zone.${z}`)}
+                <span className="hr-zone-chip">
+                  <i className="hr-zone-dot" style={{ background: HR_ZONE_COLOR[zone] }} />
+                  {t(`tiles_hr.zone.${zone}`)}
                 </span>
               </td>
               {hasRanges && <td className="muted">{found ? `${found.rangeLabel} ${t("tiles_hr.bpm")}` : "—"}</td>}
-              <td className="num">{formatTime(s)}</td>
-              <td className="num">{totalSec > 0 ? `${fmtAvg((s / totalSec) * 100, prefs, 2)}%` : "—"}</td>
+              <td className="cell-numeric">{formatTime(seconds)}</td>
+              <td className="cell-numeric">{totalSec > 0 ? `${formatAverage((seconds / totalSec) * 100, prefs, 2)}%` : "—"}</td>
             </tr>
           );
         })}

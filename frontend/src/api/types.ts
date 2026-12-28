@@ -14,7 +14,7 @@ export interface Interval {
   endUtcOffset?: string;
 }
 
-// ---------- GET /api/v1/dailySummary/{date}  (REAL) ----------
+// ---------- GET /api/v1/dailySummary/{date} ----------
 export interface SleepStage extends Interval {
   type: "AWAKE" | "LIGHT" | "DEEP" | "REM" | string;
 }
@@ -36,7 +36,7 @@ export interface DailyStatsTimePoint {
   stepsSoFar: number;
   distanceSoFar: number; // millimeters
 }
-/** Exercise as returned inside DailySummary.exercises (REAL). `id` is the Google data point id. */
+/** Exercise as returned inside DailySummary.exercises. `id` is the Google data point id. */
 export interface GoogleExerciseSummary {
   id: string;
   source: string; // device display name or recording method, "" if unknown
@@ -59,7 +59,7 @@ export interface DailySummary {
   dailyVitals: {
     breathsPerMinute: number;
     heartRateVariability: number;
-    avgSaturation: number;
+    averageSaturation: number;
     minSaturation: number;
     maxSaturation: number;
     restingHeartRate: number;
@@ -68,7 +68,7 @@ export interface DailySummary {
   exercises: GoogleExerciseSummary[];
 }
 
-// ---------- settings (REAL) ----------
+// ---------- settings ----------
 // GET /api/v1/settings  -> { items: SettingRow[] }   (all rows incl. history, newest first)
 // PUT /api/v1/settings/{key}  body { value: string, validFrom?: "YYYY-MM-DD" } -> 204
 //   Closes the active row (expires_at = validFrom) and inserts a new one.
@@ -102,51 +102,51 @@ export interface LayoutItem {
   config?: Record<string, string>;
 }
 
-// ---------- GET /api/v1/profile  (REAL) ----------
+// ---------- GET /api/v1/profile ----------
 export interface Profile {
   name: string;
   photoUrl: string | null;
 }
 
-// ---------- GET /api/v1/weight?from=YYYY-MM-DD&to=YYYY-MM-DD  (REAL, inclusive) ----------
+// ---------- GET /api/v1/weight?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive) ----------
 export interface WeightPoint {
   time: string; // ISO UTC
-  kg: number;
+  kilograms: number;
 }
 export interface WeightResponse {
   points: WeightPoint[]; // ascending by time
 }
 
-// ---------- GET /api/v1/summaries?from&to  (PLACEHOLDER: returns { days: [] }) ----------
+// ---------- GET /api/v1/summaries?from&to ----------
 /** One entry per day of the range that has data, ascending. */
 export interface DayAggregate {
   date: string; // YYYY-MM-DD
   steps: number | null;
-  distanceMm: number | null;
+  distanceMillimeters: number | null;
   /** distance recorded inside activities, mm (rest is background movement) */
-  activityDistanceMm: number | null;
+  activityDistanceMillimeters: number | null;
   sleep: {
     startTime: string;
     endTime: string;
-    inBedSec: number;
-    deepSec: number;
-    remSec: number;
-    lightSec: number;
-    awakeSec: number;
+    inBedSeconds: number;
+    deepSeconds: number;
+    remSeconds: number;
+    lightSeconds: number;
+    awakeSeconds: number;
   } | null;
   heartRate: {
-    avg: number | null;
+    average: number | null;
     min: number | null;
     max: number | null;
     resting: number | null;
     /** seconds in zone: LIGHT | MODERATE | VIGOROUS | PEAK */
-    zoneSec: Record<string, number>;
+    zoneSeconds: Record<string, number>;
   } | null;
   vitals: {
-    hrv: number | null;
-    spo2Avg: number | null;
-    spo2Min: number | null;
-    spo2Max: number | null;
+    heartRateVariability: number | null;
+    averageSaturation: number | null;
+    minSaturation: number | null;
+    maxSaturation: number | null;
     breathsPerMinute: number | null;
   } | null;
 }
@@ -163,11 +163,11 @@ export interface ActivityListItem {
   name: string;
   startTime: string; // ISO UTC
   /** Google activity duration in seconds; null for standalone manual trainings */
-  durationSec: number | null;
+  durationSeconds: number | null;
   trainingId: number | null;
   googleId: string | null;
 }
-// GET /api/v1/activities?from&to  (PLACEHOLDER-ish: Google exercises + trainings, may be empty) -> { items }
+// GET /api/v1/activities?from&to -> { items } (Google exercises + trainings)
 export interface ActivitiesResponse {
   items: ActivityListItem[];
 }
@@ -180,7 +180,7 @@ export interface SetValue {
 }
 export interface TrainingExercise {
   id: number;
-  seqOrder: number;
+  sequenceOrder: number;
   supersetGroup: number | null;
   exerciseNameId: number;
   exerciseName: string;
@@ -211,10 +211,10 @@ export interface TrackPoint {
   latitude: number;
   longitude: number;
   altitude: number;
-  hr: number;
+  heartRate: number;
 }
 /**
- * GET /api/v1/activities/{id}   (REAL for Google ids and "t-<id>")
+ * GET /api/v1/activities/{id}
  *   -> ActivityDetail (includes `track` for GPS exercises, or 1-min `heartRate` for non-GPS exercises). 404 when nothing found.
  * GET /api/v1/activities/{id}/tcx -> raw XML forwarded from Google TCX (?download=true adds attachment disposition)
  * GET /api/v1/activities/{id}/track -> { points: TrackPoint[] } (?download=true adds indented attachment disposition)
@@ -249,10 +249,10 @@ export interface TrainingListItem {
   /** route id for /activities/:id  (google id when linked, else "t-<id>") */
   activityId: string;
 }
-// GET /api/v1/gymTrainings?type=ID&exercise=ID&from=YYYY-MM-DD&to=YYYY-MM-DD -> { items }   (REAL)
-// POST /api/v1/gymTrainings  body TrainingInput -> Training (201)                         (REAL)
-// PUT /api/v1/gymTrainings/{id} body TrainingInput -> Training                            (REAL)
-// DELETE /api/v1/gymTrainings/{id} -> 204                                                 (REAL)
+// GET /api/v1/gymTrainings?type=ID&exercise=ID&from=YYYY-MM-DD&to=YYYY-MM-DD -> { items }
+// POST /api/v1/gymTrainings  body TrainingInput -> Training (201)
+// PUT /api/v1/gymTrainings/{id} body TrainingInput -> Training
+// DELETE /api/v1/gymTrainings/{id} -> 204
 export interface TrainingsResponse {
   items: TrainingListItem[];
 }
@@ -265,7 +265,7 @@ export interface ProgressionPoint {
   actual: SetValue;
   suggestedAfter: SetValue;
 }
-// GET /api/v1/gymTrainings/progression?exercise=ID&from&to -> { points } ascending         (REAL)
+// GET /api/v1/gymTrainings/progression?exercise=ID&from&to -> { points } ascending
 export interface ProgressionResponse {
   points: ProgressionPoint[];
 }
@@ -274,7 +274,7 @@ export interface TrainingSuggestionsResponse {
   byExercise: Record<string, { previousExerciseId: number; suggested: SetValue }>;
 }
 
-// ---------- gym dictionaries (REAL) ----------
+// ---------- gym dictionaries ----------
 export interface TrainingType {
   id: number;
   name: string;
@@ -288,7 +288,7 @@ export interface PresetComponent {
   id: number;
   exerciseNameId: number;
   exerciseName: string;
-  seqOrder: number;
+  sequenceOrder: number;
   supersetGroup: number | null;
 }
 export interface TrainingPreset {

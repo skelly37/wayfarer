@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useSettings } from "../settings/SettingsContext";
-import { fmtDate } from "../utils/format";
+import { formatDate } from "../utils/format";
 import "./DatePicker.css";
 
 interface Props {
@@ -10,22 +10,25 @@ interface Props {
   value: string;
   min?: string;
   max: string;
-  onConfirm: (val: string) => void;
+  onConfirm: (nextValue: string) => void;
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
   allowClear?: boolean;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const ymKey = (y: number, m: number) => `${y}-${pad(m + 1)}`;
+const padTwoDigits = (value: number) => String(value).padStart(2, "0");
+const yearMonthKey = (year: number, month: number) => `${year}-${padTwoDigits(month + 1)}`;
 
-function parseYm(s: string, fallback: string): { y: number; m: number } {
-  const src = /^\d{4}-\d{2}/.test(s) ? s : fallback;
+function parseYearMonth(raw: string, fallback: string): { year: number; month: number } {
+  const source = /^\d{4}-\d{2}/.test(raw) ? raw : fallback;
   const fallbackYear = new Date().getUTCFullYear();
-  const y = Number(src.slice(0, 4));
-  const m = Number(src.slice(5, 7)) - 1;
-  return { y: isFinite(y) && y > 0 ? y : fallbackYear, m: isFinite(m) && m >= 0 && m <= 11 ? m : 0 };
+  const year = Number(source.slice(0, 4));
+  const month = Number(source.slice(5, 7)) - 1;
+  return {
+    year: isFinite(year) && year > 0 ? year : fallbackYear,
+    month: isFinite(month) && month >= 0 && month <= 11 ? month : 0,
+  };
 }
 
 /**
@@ -38,99 +41,99 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
   const { prefs } = useSettings();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
-  const [view, setView] = useState(() => parseYm(value, max));
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [view, setView] = useState(() => parseYearMonth(value, max));
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const curYear = new Date().getUTCFullYear();
-  const maxYm = /^\d{4}-\d{2}/.test(max) ? max.slice(0, 7) : `${curYear}-12`;
-  const maxYear = Number(maxYm.slice(0, 4));
-  const maxMonth = Number(maxYm.slice(5, 7)) - 1;
+  const currentYear = new Date().getUTCFullYear();
+  const maxYearMonth = /^\d{4}-\d{2}/.test(max) ? max.slice(0, 7) : `${currentYear}-12`;
+  const maxYear = Number(maxYearMonth.slice(0, 4));
+  const maxMonth = Number(maxYearMonth.slice(5, 7)) - 1;
 
-  const minYm = min && /^\d{4}-\d{2}/.test(min) ? min.slice(0, 7) : undefined;
-  const minYear = minYm ? Number(minYm.slice(0, 4)) : 1970;
-  const minMonth = minYm ? Number(minYm.slice(5, 7)) - 1 : 0;
-  const loYm = minYm ?? `${minYear}-01`;
+  const minYearMonth = min && /^\d{4}-\d{2}/.test(min) ? min.slice(0, 7) : undefined;
+  const minYear = minYearMonth ? Number(minYearMonth.slice(0, 4)) : 1970;
+  const minMonth = minYearMonth ? Number(minYearMonth.slice(5, 7)) - 1 : 0;
+  const lowerYearMonth = minYearMonth ?? `${minYear}-01`;
 
-  const valYear = /^\d{4}/.test(value) ? Number(value.slice(0, 4)) : maxYear;
-  const startYear = minYm ? Math.min(minYear, maxYear) : Math.min(2015, view.y, valYear, maxYear);
+  const valueYear = /^\d{4}/.test(value) ? Number(value.slice(0, 4)) : maxYear;
+  const startYear = minYearMonth ? Math.min(minYear, maxYear) : Math.min(2015, view.year, valueYear, maxYear);
   const years = useMemo(() => {
     const out: number[] = [];
-    for (let y = startYear; y <= maxYear; y++) out.push(y);
+    for (let year = startYear; year <= maxYear; year++) out.push(year);
     return out;
   }, [startYear, maxYear]);
 
   const monthNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(prefs.locale, { month: "long", timeZone: "UTC" });
-    return Array.from({ length: 12 }, (_, m) => fmt.format(new Date(Date.UTC(2024, m, 1))));
+    const formatter = new Intl.DateTimeFormat(prefs.locale, { month: "long", timeZone: "UTC" });
+    return Array.from({ length: 12 }, (_, month) => formatter.format(new Date(Date.UTC(2024, month, 1))));
   }, [prefs.locale]);
 
   const shortMonthNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(prefs.locale, { month: "short", timeZone: "UTC" });
-    return Array.from({ length: 12 }, (_, m) => fmt.format(new Date(Date.UTC(2024, m, 1))));
+    const formatter = new Intl.DateTimeFormat(prefs.locale, { month: "short", timeZone: "UTC" });
+    return Array.from({ length: 12 }, (_, month) => formatter.format(new Date(Date.UTC(2024, month, 1))));
   }, [prefs.locale]);
 
-  const dowLabels = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(prefs.locale, { weekday: "narrow", timeZone: "UTC" });
-    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2024, 0, 1 + i))));
+  const weekdayLabels = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(prefs.locale, { weekday: "narrow", timeZone: "UTC" });
+    return Array.from({ length: 7 }, (_, index) => formatter.format(new Date(Date.UTC(2024, 0, 1 + index))));
   }, [prefs.locale]);
 
-  const clampYm = (y: number, m: number): { y: number; m: number } => {
-    const clampedY = Math.max(minYear, Math.min(maxYear, y));
-    let clampedM = m;
-    if (clampedY === maxYear && clampedM > maxMonth) clampedM = maxMonth;
-    if (clampedY === minYear && clampedM < minMonth) clampedM = minMonth;
-    return { y: clampedY, m: clampedM };
+  const clampYearMonth = (year: number, month: number): { year: number; month: number } => {
+    const clampedYear = Math.max(minYear, Math.min(maxYear, year));
+    let clampedMonth = month;
+    if (clampedYear === maxYear && clampedMonth > maxMonth) clampedMonth = maxMonth;
+    if (clampedYear === minYear && clampedMonth < minMonth) clampedMonth = minMonth;
+    return { year: clampedYear, month: clampedMonth };
   };
 
   const openPicker = () => {
-    const parsed = parseYm(value, max);
+    const parsed = parseYearMonth(value, max);
     setDraft(value);
-    setView(clampYm(parsed.y, parsed.m));
+    setView(clampYearMonth(parsed.year, parsed.month));
     setOpen(true);
   };
 
-  const updatePos = useCallback(() => {
-    const trig = triggerRef.current;
-    if (!trig) return;
-    const rect = trig.getBoundingClientRect();
-    const pop = popoverRef.current;
-    const popW = pop?.offsetWidth || 290;
-    const popH = pop?.offsetHeight || 300;
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const popover = popoverRef.current;
+    const popoverWidth = popover?.offsetWidth || 290;
+    const popoverHeight = popover?.offsetHeight || 300;
     let top = rect.bottom + 6;
-    if (top + popH > window.innerHeight - 12 && rect.top - 6 - popH >= 12) {
-      top = rect.top - 6 - popH;
+    if (top + popoverHeight > window.innerHeight - 12 && rect.top - 6 - popoverHeight >= 12) {
+      top = rect.top - 6 - popoverHeight;
     }
-    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
-    setPos((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popoverWidth - 12));
+    setPosition((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
   }, []);
 
   useLayoutEffect(() => {
     if (!open) {
-      setPos(null);
+      setPosition(null);
       return;
     }
-    updatePos();
-    window.addEventListener("resize", updatePos);
-    window.addEventListener("scroll", updatePos, true);
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
-      window.removeEventListener("resize", updatePos);
-      window.removeEventListener("scroll", updatePos, true);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, view.y, view.m, updatePos]);
+  }, [open, view.year, view.month, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (wrapRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
       setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
         setOpen(false);
       }
     };
@@ -142,34 +145,34 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
     };
   }, [open]);
 
-  const isMonthDisabled = (y: number, m: number) => {
-    const ym = ymKey(y, m);
-    return ym > maxYm || ym < loYm;
+  const isMonthDisabled = (year: number, month: number) => {
+    const key = yearMonthKey(year, month);
+    return key > maxYearMonth || key < lowerYearMonth;
   };
 
-  const viewYm = ymKey(view.y, view.m);
-  const prevMonthDisabled = viewYm <= loYm;
-  const nextMonthDisabled = viewYm >= maxYm;
+  const viewYearMonth = yearMonthKey(view.year, view.month);
+  const prevMonthDisabled = viewYearMonth <= lowerYearMonth;
+  const nextMonthDisabled = viewYearMonth >= maxYearMonth;
 
-  const shiftMonth = (dir: -1 | 1) => {
-    const d = new Date(Date.UTC(view.y, view.m + dir, 1));
-    const ny = d.getUTCFullYear();
-    const nm = d.getUTCMonth();
-    if (isMonthDisabled(ny, nm)) return;
-    setView({ y: ny, m: nm });
+  const shiftMonth = (direction: -1 | 1) => {
+    const nextDate = new Date(Date.UTC(view.year, view.month + direction, 1));
+    const nextYear = nextDate.getUTCFullYear();
+    const nextMonth = nextDate.getUTCMonth();
+    if (isMonthDisabled(nextYear, nextMonth)) return;
+    setView({ year: nextYear, month: nextMonth });
   };
 
-  const prevYearDisabled = view.y <= minYear;
-  const nextYearDisabled = view.y >= maxYear;
-  const shiftYear = (dir: -1 | 1) => {
-    const ny = view.y + dir;
-    if (ny < minYear || ny > maxYear) return;
-    setView(clampYm(ny, view.m));
+  const prevYearDisabled = view.year <= minYear;
+  const nextYearDisabled = view.year >= maxYear;
+  const shiftYear = (direction: -1 | 1) => {
+    const nextYear = view.year + direction;
+    if (nextYear < minYear || nextYear > maxYear) return;
+    setView(clampYearMonth(nextYear, view.month));
   };
 
   const isDraftValid =
     mode === "month"
-      ? /^\d{4}-\d{2}$/.test(draft) && draft <= maxYm && (!minYm || draft >= minYm)
+      ? /^\d{4}-\d{2}$/.test(draft) && draft <= maxYearMonth && (!minYearMonth || draft >= minYearMonth)
       : /^\d{4}-\d{2}-\d{2}$/.test(draft) && draft <= max && (!min || draft >= min);
 
   const hasValidValue =
@@ -180,78 +183,78 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
     label ??
     (hasValidValue
       ? mode === "month"
-        ? fmtDate(value + "-01", prefs, { year: "numeric", month: "long", day: undefined })
-        : fmtDate(value, prefs)
+        ? formatDate(value + "-01", prefs, { year: "numeric", month: "long", day: undefined })
+        : formatDate(value, prefs)
       : placeholder ?? t("common.date_picker.placeholder"));
 
-  const first = new Date(Date.UTC(view.y, view.m, 1));
-  const offset = (first.getUTCDay() + 6) % 7;
-  const daysInMonth = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
+  const firstDay = new Date(Date.UTC(view.year, view.month, 1));
+  const offset = (firstDay.getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(view.year, view.month + 1, 0)).getUTCDate();
 
   return (
-    <div className="dp-wrap" ref={wrapRef}>
+    <div className="date-picker" ref={wrapRef}>
       <button
         ref={triggerRef}
         type="button"
-        className="btn dp-trigger"
+        className="btn date-picker-trigger"
         onClick={() => (open ? setOpen(false) : openPicker())}
         aria-expanded={open}
         aria-label={ariaLabel ?? displayLabel}
       >
         <span>{displayLabel}</span>
-        <span className="dp-caret" aria-hidden="true">▾</span>
+        <span className="date-picker-caret" aria-hidden="true">▾</span>
       </button>
       {open &&
         createPortal(
           <div
             ref={popoverRef}
-            className="dp-popover"
+            className="date-picker-popover"
             role="dialog"
             aria-label={ariaLabel ?? displayLabel}
-            style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
+            style={position ? { top: position.top, left: position.left } : { top: 0, left: 0, visibility: "hidden" }}
           >
             {mode === "date" ? (
               <>
-                <div className="dp-head">
+                <div className="date-picker-header">
                   <button
                     type="button"
-                    className="btn dp-nav"
+                    className="btn date-picker-nav"
                     disabled={prevMonthDisabled}
                     onClick={() => shiftMonth(-1)}
                     aria-label={t("common.date_picker.prev")}
                   >
                     ◀
                   </button>
-                  <div className="dp-selects">
+                  <div className="date-picker-selects">
                     <select
-                      value={view.m}
+                      value={view.month}
                       aria-label={t("common.date_picker.month")}
-                      onChange={(e) => {
-                        const nm = Number(e.target.value);
-                        if (!isMonthDisabled(view.y, nm)) setView({ y: view.y, m: nm });
+                      onChange={(event) => {
+                        const nextMonth = Number(event.target.value);
+                        if (!isMonthDisabled(view.year, nextMonth)) setView({ year: view.year, month: nextMonth });
                       }}
                     >
-                      {monthNames.map((name, m) => (
-                        <option key={m} value={m} disabled={isMonthDisabled(view.y, m)}>
+                      {monthNames.map((name, month) => (
+                        <option key={month} value={month} disabled={isMonthDisabled(view.year, month)}>
                           {name}
                         </option>
                       ))}
                     </select>
                     <select
-                      value={view.y}
+                      value={view.year}
                       aria-label={t("common.date_picker.year")}
-                      onChange={(e) => setView(clampYm(Number(e.target.value), view.m))}
+                      onChange={(event) => setView(clampYearMonth(Number(event.target.value), view.month))}
                     >
-                      {years.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
+                      {years.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
                         </option>
                       ))}
                     </select>
                   </div>
                   <button
                     type="button"
-                    className="btn dp-nav"
+                    className="btn date-picker-nav"
                     disabled={nextMonthDisabled}
                     onClick={() => shiftMonth(1)}
                     aria-label={t("common.date_picker.next")}
@@ -259,15 +262,15 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
                     ▶
                   </button>
                 </div>
-                <div className="dp-grid">
-                  {dowLabels.map((d, i) => (
-                    <span key={i} className="dp-dow">{d}</span>
+                <div className="date-picker-grid">
+                  {weekdayLabels.map((weekday, index) => (
+                    <span key={index} className="date-picker-weekday">{weekday}</span>
                   ))}
-                  {Array.from({ length: offset }, (_, i) => (
-                    <span key={`e-${i}`} />
+                  {Array.from({ length: offset }, (_, index) => (
+                    <span key={`e-${index}`} />
                   ))}
-                  {Array.from({ length: daysInMonth }, (_, i) => {
-                    const iso = `${view.y}-${pad(view.m + 1)}-${pad(i + 1)}`;
+                  {Array.from({ length: daysInMonth }, (_, index) => {
+                    const iso = `${view.year}-${padTwoDigits(view.month + 1)}-${padTwoDigits(index + 1)}`;
                     const disabled = iso > max || (!!min && iso < min);
                     const selected = draft === iso;
                     const current = value === iso;
@@ -276,10 +279,10 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
                         key={iso}
                         type="button"
                         disabled={disabled}
-                        className={`dp-day${selected ? " sel" : ""}${current && !selected ? " cur" : ""}`}
+                        className={`date-picker-day${selected ? " is-selected" : ""}${current && !selected ? " is-current" : ""}`}
                         onClick={() => !disabled && setDraft(iso)}
                       >
-                        {i + 1}
+                        {index + 1}
                       </button>
                     );
                   })}
@@ -287,32 +290,32 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
               </>
             ) : (
               <>
-                <div className="dp-head">
+                <div className="date-picker-header">
                   <button
                     type="button"
-                    className="btn dp-nav"
+                    className="btn date-picker-nav"
                     disabled={prevYearDisabled}
                     onClick={() => shiftYear(-1)}
                     aria-label={t("common.date_picker.prev")}
                   >
                     ◀
                   </button>
-                  <div className="dp-selects">
+                  <div className="date-picker-selects">
                     <select
-                      value={view.y}
+                      value={view.year}
                       aria-label={t("common.date_picker.year")}
-                      onChange={(e) => setView(clampYm(Number(e.target.value), view.m))}
+                      onChange={(event) => setView(clampYearMonth(Number(event.target.value), view.month))}
                     >
-                      {years.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
+                      {years.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
                         </option>
                       ))}
                     </select>
                   </div>
                   <button
                     type="button"
-                    className="btn dp-nav"
+                    className="btn date-picker-nav"
                     disabled={nextYearDisabled}
                     onClick={() => shiftYear(1)}
                     aria-label={t("common.date_picker.next")}
@@ -320,19 +323,19 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
                     ▶
                   </button>
                 </div>
-                <div className="dp-months">
-                  {shortMonthNames.map((name, m) => {
-                    const ym = `${view.y}-${pad(m + 1)}`;
-                    const disabled = isMonthDisabled(view.y, m);
-                    const selected = draft === ym;
-                    const current = value === ym;
+                <div className="date-picker-months">
+                  {shortMonthNames.map((name, month) => {
+                    const key = `${view.year}-${padTwoDigits(month + 1)}`;
+                    const disabled = isMonthDisabled(view.year, month);
+                    const selected = draft === key;
+                    const current = value === key;
                     return (
                       <button
-                        key={ym}
+                        key={key}
                         type="button"
                         disabled={disabled}
-                        className={`dp-month${selected ? " sel" : ""}${current && !selected ? " cur" : ""}`}
-                        onClick={() => !disabled && setDraft(ym)}
+                        className={`date-picker-month${selected ? " is-selected" : ""}${current && !selected ? " is-current" : ""}`}
+                        onClick={() => !disabled && setDraft(key)}
                       >
                         {name}
                       </button>
@@ -341,11 +344,11 @@ export function DatePicker({ mode, value, min, max, onConfirm, label, ariaLabel,
                 </div>
               </>
             )}
-            <div className="dp-foot">
+            <div className="date-picker-footer">
               {allowClear && (value || draft) && (
                 <button
                   type="button"
-                  className="btn dp-clear"
+                  className="btn date-picker-clear"
                   onClick={() => {
                     onConfirm("");
                     setOpen(false);

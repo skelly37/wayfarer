@@ -14,8 +14,8 @@ import (
 type Box struct{ aead cipher.AEAD }
 
 // NewBox takes a base64 encoded 32 byte key (generate: `openssl rand -base64 32`).
-func NewBox(b64Key string) (*Box, error) {
-	key, err := base64.StdEncoding.DecodeString(b64Key)
+func NewBox(base64Key string) (*Box, error) {
+	key, err := base64.StdEncoding.DecodeString(base64Key)
 	if err != nil {
 		return nil, fmt.Errorf("TOKEN_ENC_KEY is not valid base64: %w", err)
 	}
@@ -33,22 +33,22 @@ func NewBox(b64Key string) (*Box, error) {
 	return &Box{aead: aead}, nil
 }
 
-func (b *Box) Seal(plain string) ([]byte, error) {
-	nonce := make([]byte, b.aead.NonceSize())
+func (box *Box) Seal(plaintext string) ([]byte, error) {
+	nonce := make([]byte, box.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return b.aead.Seal(nonce, nonce, []byte(plain), nil), nil
+	return box.aead.Seal(nonce, nonce, []byte(plaintext), nil), nil
 }
 
-func (b *Box) Open(data []byte) (string, error) {
-	n := b.aead.NonceSize()
-	if len(data) < n {
+func (box *Box) Open(data []byte) (string, error) {
+	nonceSize := box.aead.NonceSize()
+	if len(data) < nonceSize {
 		return "", errors.New("ciphertext too short")
 	}
-	plain, err := b.aead.Open(nil, data[:n], data[n:], nil)
+	plaintext, err := box.aead.Open(nil, data[:nonceSize], data[nonceSize:], nil)
 	if err != nil {
 		return "", err
 	}
-	return string(plain), nil
+	return string(plaintext), nil
 }

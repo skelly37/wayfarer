@@ -20,10 +20,10 @@ func NewServer(dbClient *DBClient) Server {
 	}
 }
 
-func (s Server) ForUser(userID int64, tokenSource func(ctx context.Context) (string, error)) *Server {
+func (server Server) ForUser(userID int64, tokenSource func(ctx context.Context) (string, error)) *Server {
 	return &Server{
-		Health:  s.Health.ForUser(userID, tokenSource),
-		Profile: s.Profile.ForUser(userID, tokenSource),
-		DB:      s.DB,
+		Health:  server.Health.ForUser(userID, tokenSource),
+		Profile: server.Profile.ForUser(userID, tokenSource),
+		DB:      server.DB,
 	}
 }

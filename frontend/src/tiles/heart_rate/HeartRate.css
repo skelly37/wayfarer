@@ -1,16 +1,16 @@
-.hr-unit { font-size: .8rem; font-weight: 400; color: var(--muted); margin-left: 3px; }
-.hr-delta { font-size: .75rem; color: var(--muted); }
-.hr-delta.up { color: #ea4335; }
-.hr-delta.down { color: #34a853; }
-.hr-spacer { flex: 1; }
-.hr-row { display: flex; gap: 12px; flex: 1; min-height: 0; align-items: stretch; }
-.hr-left { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-content: center; flex: 0 0 auto; }
-.hr-right { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: 6px; }
-.hr-stat { display: flex; flex-direction: column; }
-.hr-stat .l { font-size: .7rem; color: var(--muted); text-transform: uppercase; }
-.hr-stat .v { font-size: 1.15rem; font-weight: 600; }
-.hr-header { display: flex; flex-wrap: wrap; gap: 8px 22px; }
-.hr-chart { flex: 1; min-height: 0; width: 100%; }
-.hr-chart.fixed { flex: none; height: 260px; }
-.hr-modal { display: flex; flex-direction: column; gap: 14px; }
-.hr-modal h3 { margin: 0 0 6px; font-size: .95rem; }
+.heart-rate-unit { font-size: .8rem; font-weight: 400; color: var(--muted); margin-left: 3px; }
+.heart-rate-delta { font-size: .75rem; color: var(--muted); }
+.heart-rate-delta.is-up { color: #ea4335; }
+.heart-rate-delta.is-down { color: #34a853; }
+.heart-rate-spacer { flex: 1; }
+.heart-rate-row { display: flex; gap: 12px; flex: 1; min-height: 0; align-items: stretch; }
+.heart-rate-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-content: center; flex: 0 0 auto; }
+.heart-rate-zones-column { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: 6px; }
+.heart-rate-stat { display: flex; flex-direction: column; }
+.heart-rate-stat .heart-rate-stat-label { font-size: .7rem; color: var(--muted); text-transform: uppercase; }
+.heart-rate-stat .heart-rate-stat-value { font-size: 1.15rem; font-weight: 600; }
+.heart-rate-header { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.heart-rate-chart { flex: 1; min-height: 0; width: 100%; }
+.heart-rate-chart.is-fixed { flex: none; height: 260px; }
+.heart-rate-modal { display: flex; flex-direction: column; gap: 14px; }
+.heart-rate-modal h3 { margin: 0 0 6px; font-size: .95rem; }

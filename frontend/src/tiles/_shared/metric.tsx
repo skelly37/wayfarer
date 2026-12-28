@@ -19,8 +19,8 @@ import type { DailySummary, DayAggregate } from "../../api/types";
 import { t } from "../../i18n";
 import type { NumericGoalKey } from "../../settings/SettingsContext";
 import { chartHoverIndex } from "../../utils/charts";
-import { fmtAvg, fmtDate, fmtNumber } from "../../utils/format";
-import type { Prefs } from "../../utils/format";
+import { formatAverage, formatDate, formatNumber } from "../../utils/format";
+import type { UserPreferences } from "../../utils/format";
 import type { HomeTileData, ModalContentProps, SummariesTileData, TileDefinition, TileProps } from "../types";
 import {
   Delta,
@@ -30,14 +30,14 @@ import {
   Progress,
   Shell,
   Stat,
-  fmtHourLabel,
+  formatHourLabel,
   gridProps,
   mean,
   minutesOfDay,
   present,
   sum,
   tooltipStyle,
-  usePrefs,
+  usePreferences,
 } from "./common";
 
 /** Generic cumulative-metric tile (steps / distance). Native units: steps, or millimeters. */
@@ -45,49 +45,54 @@ export interface MetricSpec {
   id: "steps" | "distance";
   goalKey: NumericGoalKey;
   field: "stepsSoFar" | "distanceSoFar";
-  dayVal: (d: DayAggregate) => number | null;
-  goalToNative: (g: number) => number;
-  toDisplay: (native: number, p: Prefs) => number;
-  fmt: (native: number | null | undefined, p: Prefs) => string;
-  fmtAvg: (native: number | null | undefined, p: Prefs) => string;
-  fmtDisplay: (display: number, p: Prefs) => string;
+  dayVal: (day: DayAggregate) => number | null;
+  goalToNative: (goal: number) => number;
+  toDisplay: (native: number, preferences: UserPreferences) => number;
+  fmt: (native: number | null | undefined, preferences: UserPreferences) => string;
+  fmtAvg: (native: number | null | undefined, preferences: UserPreferences) => string;
+  fmtDisplay: (display: number, preferences: UserPreferences) => string;
 }
 
 interface Series {
-  cum: { m: number; v: number }[];
-  hourly: { h: number; label: number; v: number }[];
+  cumulative: { minutes: number; value: number }[];
+  hourly: { hour: number; label: number; value: number }[];
   total: number | null;
 }
 
-function buildSeries(s: DailySummary | null, spec: MetricSpec, p: Prefs): Series {
-  const pts = [...(s?.dailyStats?.timePoints ?? [])].sort((a, b) => a.endTime.localeCompare(b.endTime));
-  if (!pts.length) return { cum: [], hourly: [], total: null };
-  const cum: Series["cum"] = [{ m: 0, v: 0 }];
+function buildSeries(summary: DailySummary | null, spec: MetricSpec, preferences: UserPreferences): Series {
+  const points = [...(summary?.dailyStats?.timePoints ?? [])].sort((a, b) => a.endTime.localeCompare(b.endTime));
+  if (!points.length) return { cumulative: [], hourly: [], total: null };
+  const cumulative: Series["cumulative"] = [{ minutes: 0, value: 0 }];
   const hours = new Array(24).fill(0);
-  let prev = 0;
+  let previous = 0;
   let max = 0;
-  for (const pt of pts) {
-    const val = Number(pt[spec.field]) || 0;
+  for (const point of points) {
+    const val = Number(point[spec.field]) || 0;
     max = Math.max(max, val);
-    let m = minutesOfDay(pt.endTime, p.timezone);
-    if (m === 0) m = 1440;
-    cum.push({ m, v: spec.toDisplay(val, p) });
-    const start = Math.floor(minutesOfDay(pt.startTime, p.timezone) / 60) % 24;
-    hours[start] += Math.max(0, val - prev);
-    prev = val;
+    let minutes = minutesOfDay(point.endTime, preferences.timezone);
+    if (minutes === 0) minutes = 1440;
+    cumulative.push({ minutes, value: spec.toDisplay(val, preferences) });
+    const startHour = Math.floor(minutesOfDay(point.startTime, preferences.timezone) / 60) % 24;
+    hours[startHour] += Math.max(0, val - previous);
+    previous = val;
   }
-  return { cum, hourly: hours.map((v, h) => ({ h, label: h * 60, v: spec.toDisplay(v, p) })), total: max };
+  return {
+    cumulative,
+    hourly: hours.map((value, hour) => ({ hour, label: hour * 60, value: spec.toDisplay(value, preferences) })),
+    total: max,
+  };
 }
 
 const xTicks = [0, 360, 720, 1080, 1440];
 const hourlyTicks = [0, 360, 720, 1080];
 
-function CumChart({
+function CumulativeChart({
   series,
   goal,
   goalMet,
   spec,
   compact,
+  loading,
   hoverHour,
   onHoverHour,
 }: {
@@ -96,25 +101,26 @@ function CumChart({
   goalMet: boolean | null;
   spec: MetricSpec;
   compact?: boolean;
+  loading?: boolean;
   hoverHour?: number | null;
-  onHoverHour?: (h: number | null) => void;
+  onHoverHour?: (hour: number | null) => void;
 }) {
-  const p = usePrefs();
-  if (!series.cum.length) return <Empty />;
-  const g = goal != null ? spec.toDisplay(spec.goalToNative(goal), p) : null;
+  const preferences = usePreferences();
+  if (!series.cumulative.length) return <Empty loading={loading} />;
+  const goalDisplay = goal != null ? spec.toDisplay(spec.goalToNative(goal), preferences) : null;
   const strokeColor = goalMet === true ? GOAL_MET_COLOR : goalMet === false ? GOAL_MISSED_COLOR : "var(--accent)";
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart
-        data={series.cum}
+        data={series.cumulative}
         margin={{ top: 6, right: 8, left: compact ? 0 : -10, bottom: 0 }}
         onMouseMove={
           onHoverHour
-            ? (e) => {
-                const di = chartHoverIndex(e, series.cum.length);
-                if (di != null) {
-                  const m = series.cum[di].m;
-                  onHoverHour(m >= 1440 ? 23 : Math.floor(m / 60));
+            ? (event) => {
+                const dataIndex = chartHoverIndex(event, series.cumulative.length);
+                if (dataIndex != null) {
+                  const minutes = series.cumulative[dataIndex].minutes;
+                  onHoverHour(minutes >= 1440 ? 23 : Math.floor(minutes / 60));
                 }
               }
             : undefined
@@ -122,32 +128,39 @@ function CumChart({
         onMouseLeave={onHoverHour ? () => onHoverHour(null) : undefined}
       >
         {!compact && <CartesianGrid {...gridProps} />}
-        <XAxis dataKey="m" type="number" domain={[0, 1440]} ticks={xTicks} tickFormatter={(m: number) => fmtHourLabel(m, p)} hide={compact} />
+        <XAxis
+          dataKey="minutes"
+          type="number"
+          domain={[0, 1440]}
+          ticks={xTicks}
+          tickFormatter={(minutes: number) => formatHourLabel(minutes, preferences)}
+          hide={compact}
+        />
         <YAxis
           hide={compact}
-          domain={[0, (max: number) => Math.max(max, g ?? 0) * 1.05]}
+          domain={[0, (max: number) => Math.max(max, goalDisplay ?? 0) * 1.05]}
           width={44}
-          tickFormatter={(v: number) => fmtNumber(v, p, v < 10 && spec.id === "distance" ? 1 : 0)}
+          tickFormatter={(value: number) => formatNumber(value, preferences, value < 10 && spec.id === "distance" ? 1 : 0)}
         />
         {!compact && (
           <Tooltip
             contentStyle={tooltipStyle}
-            labelFormatter={(m) => fmtHourLabel(Number(m), p)}
-            formatter={(v) => [spec.fmtDisplay(Number(v), p), t(`tiles.${spec.id}.title`)]}
+            labelFormatter={(minutes) => formatHourLabel(Number(minutes), preferences)}
+            formatter={(value) => [spec.fmtDisplay(Number(value), preferences), t(`tiles.${spec.id}.title`)]}
           />
         )}
         {!compact && hoverHour != null && (
           <ReferenceArea x1={hoverHour * 60} x2={(hoverHour + 1) * 60} fill="var(--accent)" fillOpacity={0.18} />
         )}
-        {g != null && (
+        {goalDisplay != null && (
           <ReferenceLine
-            y={g}
+            y={goalDisplay}
             stroke={GOAL_MET_COLOR}
             strokeDasharray="5 4"
             label={!compact ? { value: t("tiles.common.daily_goal"), position: "insideTopLeft", fontSize: 10, fill: GOAL_MET_COLOR } : undefined}
           />
         )}
-        <Area type="monotone" dataKey="v" stroke={strokeColor} fill={strokeColor} fillOpacity={0.25} isAnimationActive={false} />
+        <Area type="monotone" dataKey="value" stroke={strokeColor} fill={strokeColor} fillOpacity={0.25} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -156,16 +169,18 @@ function CumChart({
 function HourlyChart({
   series,
   spec,
+  loading,
   hoverHour,
   onHoverHour,
 }: {
   series: Series;
   spec: MetricSpec;
+  loading?: boolean;
   hoverHour?: number | null;
-  onHoverHour?: (h: number | null) => void;
+  onHoverHour?: (hour: number | null) => void;
 }) {
-  const p = usePrefs();
-  if (!series.cum.length) return <Empty />;
+  const preferences = usePreferences();
+  if (!series.cumulative.length) return <Empty loading={loading} />;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -173,31 +188,31 @@ function HourlyChart({
         margin={{ top: 6, right: 8, left: -10, bottom: 0 }}
         onMouseMove={
           onHoverHour
-            ? (e) => {
-                const di = chartHoverIndex(e, series.hourly.length);
-                if (di != null) onHoverHour(series.hourly[di].h);
+            ? (event) => {
+                const dataIndex = chartHoverIndex(event, series.hourly.length);
+                if (dataIndex != null) onHoverHour(series.hourly[dataIndex].hour);
               }
             : undefined
         }
         onMouseLeave={onHoverHour ? () => onHoverHour(null) : undefined}
       >
         <CartesianGrid {...gridProps} />
-        <XAxis dataKey="label" ticks={hourlyTicks} tickFormatter={(m: number) => fmtHourLabel(m, p)} />
-        <YAxis width={44} tickFormatter={(v: number) => fmtNumber(v, p, v < 10 && spec.id === "distance" ? 1 : 0)} />
+        <XAxis dataKey="label" ticks={hourlyTicks} tickFormatter={(minutes: number) => formatHourLabel(minutes, preferences)} />
+        <YAxis width={44} tickFormatter={(value: number) => formatNumber(value, preferences, value < 10 && spec.id === "distance" ? 1 : 0)} />
         <Tooltip
           contentStyle={tooltipStyle}
           itemStyle={{ color: "var(--accent)" }}
-          labelFormatter={(m) => `${fmtHourLabel(Number(m), p)} – ${fmtHourLabel(Number(m) + 60, p)}`}
-          formatter={(v) => [spec.fmtDisplay(Number(v), p), t("tiles.common.hourly_chart")]}
+          labelFormatter={(minutes) => `${formatHourLabel(Number(minutes), preferences)} – ${formatHourLabel(Number(minutes) + 60, preferences)}`}
+          formatter={(value) => [spec.fmtDisplay(Number(value), preferences), t("tiles.common.hourly_chart")]}
         />
-        <Bar dataKey="v" fill="var(--accent)" isAnimationActive={false}>
-          {series.hourly.map((h) => (
+        <Bar dataKey="value" fill="var(--accent)" isAnimationActive={false}>
+          {series.hourly.map((entry) => (
             <Cell
-              key={h.h}
+              key={entry.hour}
               fill="var(--accent)"
-              fillOpacity={hoverHour != null && hoverHour !== h.h ? 0.35 : 0.9}
-              stroke={hoverHour === h.h ? "CanvasText" : "none"}
-              strokeWidth={hoverHour === h.h ? 1 : 0}
+              fillOpacity={hoverHour != null && hoverHour !== entry.hour ? 0.35 : 0.9}
+              stroke={hoverHour === entry.hour ? "CanvasText" : "none"}
+              strokeWidth={hoverHour === entry.hour ? 1 : 0}
             />
           ))}
         </Bar>
@@ -206,76 +221,87 @@ function HourlyChart({
   );
 }
 
-interface SumStats {
-  rows: { date: string; label: string; v: number | null; goal: number | null; met: boolean }[];
+interface SummaryStats {
+  rows: { date: string; label: string; value: number | null; goal: number | null; met: boolean }[];
   total: number;
   avg: number | null;
   avgGoal: number | null;
-  n: number;
-  met: number;
-  best: { date: string; v: number } | null;
+  count: number;
+  metCount: number;
+  best: { date: string; value: number } | null;
 }
-function sumStats(days: DayAggregate[], spec: MetricSpec, goalOn: SummariesTileData["goalOn"], p: Prefs): SumStats {
-  const rows = days.map((d) => {
-    const v = spec.dayVal(d);
-    const g = goalOn(spec.goalKey, d.date);
-    const gn = g != null ? spec.goalToNative(g) : null;
-    return { date: d.date, label: fmtDate(d.date, p, { year: undefined }), v, goal: gn, met: present(v) && gn != null && v >= gn };
+
+function computeSummaryStats(days: DayAggregate[], spec: MetricSpec, goalOn: SummariesTileData["goalOn"], preferences: UserPreferences): SummaryStats {
+  const rows = days.map((day) => {
+    const value = spec.dayVal(day);
+    const goal = goalOn(spec.goalKey, day.date);
+    const goalNative = goal != null ? spec.goalToNative(goal) : null;
+    return {
+      date: day.date,
+      label: formatDate(day.date, preferences, { year: undefined }),
+      value,
+      goal: goalNative,
+      met: present(value) && goalNative != null && value >= goalNative,
+    };
   });
-  const vals = rows.filter((r) => present(r.v)) as (typeof rows[number] & { v: number })[];
-  const goalVals = rows.filter((r) => r.goal != null).map((r) => r.goal!);
-  const best = vals.reduce<SumStats["best"]>((b, r) => (!b || r.v > b.v ? { date: r.date, v: r.v } : b), null);
+  const presentRows = rows.filter((row) => present(row.value)) as (typeof rows[number] & { value: number })[];
+  const goalValues = rows.filter((row) => row.goal != null).map((row) => row.goal!);
+  const best = presentRows.reduce<SummaryStats["best"]>(
+    (currentBest, row) => (!currentBest || row.value > currentBest.value ? { date: row.date, value: row.value } : currentBest),
+    null,
+  );
   return {
     rows,
-    total: sum(vals.map((r) => r.v)),
-    avg: mean(vals.map((r) => r.v)),
-    avgGoal: mean(goalVals),
-    n: vals.length,
-    met: rows.filter((r) => r.met).length,
+    total: sum(presentRows.map((row) => row.value)),
+    avg: mean(presentRows.map((row) => row.value)),
+    avgGoal: mean(goalValues),
+    count: presentRows.length,
+    metCount: rows.filter((row) => row.met).length,
     best,
   };
 }
 
-function DailyBars({ st, spec, compact }: { st: SumStats; spec: MetricSpec; compact?: boolean }) {
-  const p = usePrefs();
-  if (!st.n) return <Empty />;
-  const data = st.rows.map((r) => ({
-    label: r.label,
-    v: r.v == null ? null : spec.toDisplay(r.v, p),
-    goal: r.goal == null ? null : spec.toDisplay(r.goal, p),
-    hasGoal: r.goal != null,
-    met: r.met,
+function DailyBars({ stats, spec, compact, loading }: { stats: SummaryStats; spec: MetricSpec; compact?: boolean; loading?: boolean }) {
+  const preferences = usePreferences();
+  if (!stats.count) return <Empty loading={loading} />;
+  const data = stats.rows.map((row) => ({
+    label: row.label,
+    value: row.value == null ? null : spec.toDisplay(row.value, preferences),
+    goal: row.goal == null ? null : spec.toDisplay(row.goal, preferences),
+    hasGoal: row.goal != null,
+    met: row.met,
   }));
-  const avg = st.avg != null ? spec.toDisplay(st.avg, p) : null;
+  const avgDisplay = stats.avg != null ? spec.toDisplay(stats.avg, preferences) : null;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={data} margin={{ top: 6, right: 8, left: compact ? 0 : -10, bottom: 0 }}>
         {!compact && <CartesianGrid {...gridProps} />}
         <XAxis dataKey="label" hide={compact} minTickGap={20} />
-        <YAxis hide={compact} width={44} tickFormatter={(v: number) => fmtNumber(v, p, v < 10 && spec.id === "distance" ? 1 : 0)} />
+        <YAxis hide={compact} width={44} tickFormatter={(value: number) => formatNumber(value, preferences, value < 10 && spec.id === "distance" ? 1 : 0)} />
         {!compact && (
           <Tooltip
             contentStyle={tooltipStyle}
-            formatter={(v, name) => [spec.fmtDisplay(Number(v), p), String(name)]}
+            itemStyle={{ color: "CanvasText" }}
+            formatter={(value, name) => [spec.fmtDisplay(Number(value), preferences), String(name)]}
           />
         )}
-        <Bar dataKey="v" name={t(`tiles.${spec.id}.title`)} isAnimationActive={false}>
-          {data.map((d, i) => (
+        <Bar dataKey="value" name={t(`tiles.${spec.id}.title`)} fill="var(--accent)" isAnimationActive={false}>
+          {data.map((entry, index) => (
             <Cell
-              key={i}
-              fill={d.hasGoal ? (d.met ? GOAL_MET_COLOR : GOAL_MISSED_COLOR) : "var(--accent)"}
+              key={index}
+              fill={entry.hasGoal ? (entry.met ? GOAL_MET_COLOR : GOAL_MISSED_COLOR) : "var(--accent)"}
               fillOpacity={0.85}
             />
           ))}
         </Bar>
         <Line dataKey="goal" name={t("tiles.common.daily_goal")} type="stepAfter" stroke={GOAL_MET_COLOR} strokeDasharray="5 4" dot={false} isAnimationActive={false} connectNulls />
-        {avg != null && (
+        {avgDisplay != null && (
           <ReferenceLine
-            y={avg}
+            y={avgDisplay}
             stroke="currentColor"
             strokeOpacity={0.65}
             strokeDasharray="2 3"
-            label={!compact ? { value: `${t("tiles.common.daily_average")} ${spec.fmtAvg(st.avg, p)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" } : undefined}
+            label={!compact ? { value: `${t("tiles.common.daily_average")} ${spec.fmtAvg(stats.avg, preferences)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" } : undefined}
           />
         )}
       </ComposedChart>
@@ -288,47 +314,47 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
   const titleKey = `tiles.${spec.id}.title`;
 
   function HomeInfo({ data, series, big }: { data: HomeTileData; series: Series; big?: boolean }) {
-    const p = usePrefs();
+    const preferences = usePreferences();
     const goal = data.goal(spec.goalKey);
-    const gn = goal != null ? spec.goalToNative(goal) : null;
-    const pct = series.total != null && gn ? (series.total / gn) * 100 : null;
-    const goalCls = pct == null ? "" : pct >= 100 ? "goal-met" : "goal-missed";
+    const goalNative = goal != null ? spec.goalToNative(goal) : null;
+    const goalPercent = series.total != null && goalNative ? (series.total / goalNative) * 100 : null;
+    const goalClass = goalPercent == null ? "" : goalPercent >= 100 ? "goal-met" : "goal-missed";
     return (
       <>
-        <div className="tl-big">{spec.fmt(series.total, p)}</div>
-        <div className="tl-sub">
-          {goal != null ? t("tiles.common.goal", { goal: spec.fmt(gn, p) }) : t("tiles.common.no_goal")}
-          {big && pct != null && <span className={goalCls || undefined}> • {Math.round(pct)}%</span>}
+        <div className="tile-value-primary">{spec.fmt(series.total, preferences)}</div>
+        <div className="tile-subtitle">
+          {goal != null ? t("tiles.common.goal", { goal: spec.fmt(goalNative, preferences) }) : t("tiles.common.no_goal")}
+          {big && goalPercent != null && <span className={goalClass || undefined}> • {Math.round(goalPercent)}%</span>}
         </div>
-        {!big && <Progress pct={pct} />}
-        {!big && <div className={`tl-sub ${goalCls}`}>{pct != null ? `${Math.round(pct)}%` : "—"}</div>}
+        {!big && <Progress percent={goalPercent} />}
+        {!big && <div className={`tile-subtitle ${goalClass}`}>{goalPercent != null ? `${Math.round(goalPercent)}%` : "—"}</div>}
       </>
     );
   }
 
-  function SumInfo({ data, st }: { data: SummariesTileData; st: SumStats }) {
-    const p = usePrefs();
-    const prev = sumStats(data.prevDays, spec, data.goalOn, p);
-    const avgMet = st.avg != null && st.avgGoal != null ? st.avg >= st.avgGoal : null;
-    const avgCls = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
-    const metCls = st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : "") : "";
+  function SummaryInfo({ data, stats }: { data: SummariesTileData; stats: SummaryStats }) {
+    const preferences = usePreferences();
+    const prevStats = computeSummaryStats(data.prevDays, spec, data.goalOn, preferences);
+    const avgMet = stats.avg != null && stats.avgGoal != null ? stats.avg >= stats.avgGoal : null;
+    const avgClass = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
+    const metClass = stats.count > 0 && stats.avgGoal != null ? (stats.metCount === stats.count ? "goal-met" : stats.metCount === 0 ? "goal-missed" : "") : "";
     return (
       <>
-        <div className={`tl-big ${avgCls}`}>{spec.fmtAvg(st.avg, p)}</div>
-        <div className="tl-sub">{t("tiles.common.daily_average")} • {t("tiles.common.total")}: {spec.fmt(st.n ? st.total : null, p)}</div>
-        <Delta cur={st.avg} prev={prev.n ? prev.avg : null} />
-        <div className={`tl-sub${metCls ? ` ${metCls}` : ""}`}>{t("tiles.common.goal_met_days", { met: st.met, total: st.n })}</div>
+        <div className={`tile-value-primary ${avgClass}`}>{spec.fmtAvg(stats.avg, preferences)}</div>
+        <div className="tile-subtitle">{t("tiles.common.daily_average")} • {t("tiles.common.total")}: {spec.fmt(stats.count ? stats.total : null, preferences)}</div>
+        <Delta current={stats.avg} previous={prevStats.count ? prevStats.avg : null} />
+        <div className={`tile-subtitle${metClass ? ` ${metClass}` : ""}`}>{t("tiles.common.goal_met_days", { met: stats.metCount, total: stats.count })}</div>
       </>
     );
   }
 
   const Tile = ({ size, data, onOpen }: TileProps) => {
-    const p = usePrefs();
+    const preferences = usePreferences();
     if (data.mode === "home") {
-      const series = buildSeries(data.summary, spec, p);
+      const series = buildSeries(data.summary, spec, preferences);
       const goal = data.goal(spec.goalKey);
-      const gn = goal != null ? spec.goalToNative(goal) : null;
-      const goalMet = series.total != null && gn != null ? series.total >= gn : null;
+      const goalNative = goal != null ? spec.goalToNative(goal) : null;
+      const goalMet = series.total != null && goalNative != null ? series.total >= goalNative : null;
       if (size === "1x1")
         return (
           <Shell title={t(titleKey)} size={size} onClick={onOpen}>
@@ -338,12 +364,12 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
       if (size === "2x1")
         return (
           <Shell title={t(titleKey)} size={size} onClick={onOpen}>
-            <div className="tl-row">
-              <div className="tl-col fixed">
+            <div className="tile-row">
+              <div className="tile-column is-fixed">
                 <HomeInfo data={data} series={series} />
               </div>
-              <div className="tl-chart">
-                <CumChart series={series} goal={goal} goalMet={goalMet} spec={spec} compact />
+              <div className="tile-chart">
+                <CumulativeChart series={series} goal={goal} goalMet={goalMet} spec={spec} compact loading={data.loading} />
               </div>
             </div>
           </Shell>
@@ -351,51 +377,51 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
       return (
         <Shell title={t(titleKey)} size={size} onClick={onOpen}>
           <HomeInfo data={data} series={series} big />
-          <div className="tl-chart">
-            <CumChart series={series} goal={goal} goalMet={goalMet} spec={spec} />
+          <div className="tile-chart">
+            <CumulativeChart series={series} goal={goal} goalMet={goalMet} spec={spec} loading={data.loading} />
           </div>
         </Shell>
       );
     }
 
-    const st = sumStats(data.days, spec, data.goalOn, p);
-    const prev = sumStats(data.prevDays, spec, data.goalOn, p);
+    const stats = computeSummaryStats(data.days, spec, data.goalOn, preferences);
+    const prevStats = computeSummaryStats(data.prevDays, spec, data.goalOn, preferences);
     if (size === "1x1")
       return (
         <Shell title={t(titleKey)} size={size} onClick={onOpen}>
-          <SumInfo data={data} st={st} />
+          <SummaryInfo data={data} stats={stats} />
         </Shell>
       );
     if (size === "2x2") {
-      const avgMet = st.avg != null && st.avgGoal != null ? st.avg >= st.avgGoal : null;
-      const avgCls = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
-      const metCls = st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : undefined) : undefined;
+      const avgMet = stats.avg != null && stats.avgGoal != null ? stats.avg >= stats.avgGoal : null;
+      const avgClass = avgMet == null ? "" : avgMet ? "goal-met" : "goal-missed";
+      const metClass = stats.count > 0 && stats.avgGoal != null ? (stats.metCount === stats.count ? "goal-met" : stats.metCount === 0 ? "goal-missed" : undefined) : undefined;
       return (
         <Shell title={t(titleKey)} size={size} onClick={onOpen}>
-          <div className="tl-sub" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-            <strong style={{ fontSize: 20 }} className={avgCls || undefined}>{spec.fmtAvg(st.avg, p)}</strong>
-            <Delta cur={st.avg} prev={prev.n ? prev.avg : null} />
+          <div className="tile-subtitle" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+            <strong style={{ fontSize: 20, color: avgClass ? undefined : "CanvasText" }} className={avgClass || undefined}>{spec.fmtAvg(stats.avg, preferences)}</strong>
+            <Delta current={stats.avg} previous={prevStats.count ? prevStats.avg : null} />
           </div>
-          <div className="tl-sub" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-            <span>{t("tiles.common.total")}: {spec.fmt(st.n ? st.total : null, p)}</span>
-            <span className={metCls}>
-              {t("tiles.common.goal_met_days", { met: st.met, total: st.n })}
+          <div className="tile-subtitle" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+            <span>{t("tiles.common.total")}: {spec.fmt(stats.count ? stats.total : null, preferences)}</span>
+            <span className={metClass}>
+              {t("tiles.common.goal_met_days", { met: stats.metCount, total: stats.count })}
             </span>
           </div>
-          <div className="tl-chart">
-            <DailyBars st={st} spec={spec} />
+          <div className="tile-chart">
+            <DailyBars stats={stats} spec={spec} loading={data.loading} />
           </div>
         </Shell>
       );
     }
     return (
       <Shell title={t(titleKey)} size={size} onClick={onOpen}>
-        <div className="tl-row">
-          <div className="tl-col fixed">
-            <SumInfo data={data} st={st} />
+        <div className="tile-row">
+          <div className="tile-column is-fixed">
+            <SummaryInfo data={data} stats={stats} />
           </div>
-          <div className="tl-chart">
-            <DailyBars st={st} spec={spec} compact />
+          <div className="tile-chart">
+            <DailyBars stats={stats} spec={spec} compact loading={data.loading} />
           </div>
         </div>
       </Shell>
@@ -403,81 +429,84 @@ export function makeMetricTile(spec: MetricSpec, extra?: (data: SummariesTileDat
   };
 
   function HomeModal({ data }: { data: HomeTileData }) {
-    const p = usePrefs();
+    const preferences = usePreferences();
     const [hoverHour, setHoverHour] = useState<number | null>(null);
-    const series = buildSeries(data.summary, spec, p);
+    const series = buildSeries(data.summary, spec, preferences);
     const goal = data.goal(spec.goalKey);
-    const gn = goal != null ? spec.goalToNative(goal) : null;
-    const pct = series.total != null && gn ? (series.total / gn) * 100 : null;
-    const goalMet = series.total != null && gn != null ? series.total >= gn : null;
-    const goalCls = goalMet == null ? undefined : goalMet ? "goal-met" : "goal-missed";
-    const active = series.hourly.filter((h) => h.v > 0);
-    const top = active.reduce<{ label: number; v: number } | null>((b, h) => (!b || h.v > b.v ? h : b), null);
-    const exDist = sum((data.summary?.exercises ?? []).map((e) => Number(e.metricsSummary?.distanceMillimeters) || 0));
+    const goalNative = goal != null ? spec.goalToNative(goal) : null;
+    const goalPercent = series.total != null && goalNative ? (series.total / goalNative) * 100 : null;
+    const goalMet = series.total != null && goalNative != null ? series.total >= goalNative : null;
+    const goalClass = goalMet == null ? undefined : goalMet ? "goal-met" : "goal-missed";
+    const activeHours = series.hourly.filter((entry) => entry.value > 0);
+    const topHour = activeHours.reduce<{ label: number; value: number } | null>(
+      (best, entry) => (!best || entry.value > best.value ? entry : best),
+      null,
+    );
+    const exerciseDistanceMm = sum((data.summary?.exercises ?? []).map((exercise) => Number(exercise.metricsSummary?.distanceMillimeters) || 0));
     return (
-      <div className="tl-modal">
-        <div className="tl-stats">
-          <Stat label={t(`tiles.${spec.id}.total`)} value={spec.fmt(series.total, p)} valueClassName={goalCls} />
-          <Stat label={t("tiles.common.daily_goal")} value={pct != null ? `${Math.round(pct)}%` : "—"} valueClassName={goalCls} />
+      <div className="tile-modal">
+        <div className="tile-stats">
+          <Stat label={t(`tiles.${spec.id}.total`)} value={spec.fmt(series.total, preferences)} valueClassName={goalClass} />
+          <Stat label={t("tiles.common.daily_goal")} value={goalPercent != null ? `${Math.round(goalPercent)}%` : "—"} valueClassName={goalClass} />
           {spec.id === "steps" ? (
             <>
-              <Stat label={t("tiles.steps.active_hours")} value={series.total != null ? active.length : "—"} />
-              <Stat label={t("tiles.steps.most_active_hour")} value={top ? fmtHourLabel(top.label, p) : "—"} />
+              <Stat label={t("tiles.steps.active_hours")} value={series.total != null ? activeHours.length : "—"} />
+              <Stat label={t("tiles.steps.most_active_hour")} value={topHour ? formatHourLabel(topHour.label, preferences) : "—"} />
             </>
           ) : (
             <>
-              <Stat label={t("tiles.distance.from_activities")} value={series.total != null ? spec.fmt(Math.min(exDist, series.total), p) : "—"} />
-              <Stat label={t("tiles.distance.background_movement")} value={series.total != null ? spec.fmt(Math.max(0, series.total - exDist), p) : "—"} />
+              <Stat label={t("tiles.distance.from_activities")} value={series.total != null ? spec.fmt(Math.min(exerciseDistanceMm, series.total), preferences) : "—"} />
+              <Stat label={t("tiles.distance.background_movement")} value={series.total != null ? spec.fmt(Math.max(0, series.total - exerciseDistanceMm), preferences) : "—"} />
             </>
           )}
         </div>
-        <div className="tl-section">{t("tiles.common.cumulative_chart", { name: t(titleKey) })}</div>
-        <div className="tl-chart-fixed">
-          <CumChart series={series} goal={goal} goalMet={goalMet} spec={spec} hoverHour={hoverHour} onHoverHour={setHoverHour} />
+        <div className="tile-section-heading">{t("tiles.common.cumulative_chart", { name: t(titleKey) })}</div>
+        <div className="tile-chart-fixed">
+          <CumulativeChart series={series} goal={goal} goalMet={goalMet} spec={spec} loading={data.loading} hoverHour={hoverHour} onHoverHour={setHoverHour} />
         </div>
-        <div className="tl-section">{t("tiles.common.hourly_chart")}</div>
-        <div className="tl-chart-fixed">
-          <HourlyChart series={series} spec={spec} hoverHour={hoverHour} onHoverHour={setHoverHour} />
+        <div className="tile-section-heading">{t("tiles.common.hourly_chart")}</div>
+        <div className="tile-chart-fixed">
+          <HourlyChart series={series} spec={spec} loading={data.loading} hoverHour={hoverHour} onHoverHour={setHoverHour} />
         </div>
       </div>
     );
   }
 
   const Modal = ({ data }: ModalContentProps) => {
-    const p = usePrefs();
+    const preferences = usePreferences();
     if (data.mode === "home") {
       return <HomeModal data={data} />;
     }
-    const st = sumStats(data.days, spec, data.goalOn, p);
-    const prev = sumStats(data.prevDays, spec, data.goalOn, p);
-    const actSum = sum(data.days.map((d) => d.activityDistanceMm ?? 0));
-    const totMm = sum(data.days.map((d) => d.distanceMm ?? 0));
-    const actPct = totMm > 0 ? Math.round((Math.min(actSum, totMm) / totMm) * 100) : null;
-    const avgMet = st.avg != null && st.avgGoal != null ? st.avg >= st.avgGoal : null;
+    const stats = computeSummaryStats(data.days, spec, data.goalOn, preferences);
+    const prevStats = computeSummaryStats(data.prevDays, spec, data.goalOn, preferences);
+    const activityDistanceSum = sum(data.days.map((day) => day.activityDistanceMillimeters ?? 0));
+    const totalDistanceMm = sum(data.days.map((day) => day.distanceMillimeters ?? 0));
+    const activityPercent = totalDistanceMm > 0 ? Math.round((Math.min(activityDistanceSum, totalDistanceMm) / totalDistanceMm) * 100) : null;
+    const avgMet = stats.avg != null && stats.avgGoal != null ? stats.avg >= stats.avgGoal : null;
     return (
-      <div className="tl-modal">
-        <div className="tl-stats">
+      <div className="tile-modal">
+        <div className="tile-stats">
           <Stat
             label={t("tiles.common.daily_average")}
-            value={spec.fmtAvg(st.avg, p)}
+            value={spec.fmtAvg(stats.avg, preferences)}
             valueClassName={avgMet == null ? undefined : avgMet ? "goal-met" : "goal-missed"}
           />
-          <Stat label={t(`tiles.${spec.id}.total`)} value={spec.fmt(st.n ? st.total : null, p)} />
+          <Stat label={t(`tiles.${spec.id}.total`)} value={spec.fmt(stats.count ? stats.total : null, preferences)} />
           <Stat
             label={t("tiles.common.days_goal_met")}
-            value={st.n ? `${st.met}/${st.n} (${fmtAvg((st.met / st.n) * 100, p, 2)}%)` : "—"}
-            valueClassName={st.n > 0 && st.avgGoal != null ? (st.met === st.n ? "goal-met" : st.met === 0 ? "goal-missed" : undefined) : undefined}
+            value={stats.count ? `${stats.metCount}/${stats.count} (${formatAverage((stats.metCount / stats.count) * 100, preferences, 2)}%)` : "—"}
+            valueClassName={stats.count > 0 && stats.avgGoal != null ? (stats.metCount === stats.count ? "goal-met" : stats.metCount === 0 ? "goal-missed" : undefined) : undefined}
           />
           <Stat
             label={t(spec.id === "steps" ? "tiles.common.best_day" : "tiles.distance.longest_day")}
-            value={st.best ? `${fmtDate(st.best.date, p)} · ${spec.fmt(st.best.v, p)}` : "—"}
+            value={stats.best ? `${formatDate(stats.best.date, preferences)} · ${spec.fmt(stats.best.value, preferences)}` : "—"}
           />
           {spec.id === "distance" && (
-            <Stat label={t("tiles.distance.split")} value={actPct != null ? t("tiles.distance.split_value", { act: actPct, bg: 100 - actPct }) : "—"} />
+            <Stat label={t("tiles.distance.split")} value={activityPercent != null ? t("tiles.distance.split_value", { act: activityPercent, bg: 100 - activityPercent }) : "—"} />
           )}
-          <Stat label={t("tiles.common.delta_vs_previous")} value={<Delta cur={st.avg} prev={prev.n ? prev.avg : null} />} />
+          <Stat label={t("tiles.common.delta_vs_previous")} value={<Delta current={stats.avg} previous={prevStats.count ? prevStats.avg : null} />} />
         </div>
-        <div className="tl-chart-fixed" style={{ height: 300 }}><DailyBars st={st} spec={spec} /></div>
+        <div className="tile-chart-fixed" style={{ height: 300 }}><DailyBars stats={stats} spec={spec} loading={data.loading} /></div>
       </div>
     );
   };

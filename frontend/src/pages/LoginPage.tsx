@@ -3,14 +3,14 @@ import { useAuth } from "../auth/AuthContext";
 import { t } from "../i18n";
 
 // Only local paths, mirrors the check done by the backend.
-function safeReturn(p: string | null): string {
-  return p && p.startsWith("/") && !p.startsWith("//") ? p : "/";
+function safeReturn(returnPath: string | null): string {
+  return returnPath && returnPath.startsWith("/") && !returnPath.startsWith("//") ? returnPath : "/";
 }
 
 export function LoginPage() {
   const { user, loading } = useAuth();
-  const [params] = useSearchParams();
-  const returnTo = safeReturn(params.get("returnTo"));
+  const [searchParams] = useSearchParams();
+  const returnTo = safeReturn(searchParams.get("returnTo"));
 
   if (loading) return null;
   if (user) return <Navigate to={returnTo} replace />;
@@ -24,9 +24,9 @@ export function LoginPage() {
       <div className="login-card">
         <h1>🧭 WAYFARER</h1>
         <p>{t("login.subtitle")}</p>
-        {params.get("error") && <p className="login-error">{t("login.error")}</p>}
+        {searchParams.get("error") && <p className="login-error">{t("login.error")}</p>}
         <a className="google-btn" href={href}>
-          <span className="g">G</span> {t("login.sign_in_google")}
+          <span className="google-btn-icon">G</span> {t("login.sign_in_google")}
         </a>
       </div>
     </main>

@@ -56,11 +56,8 @@ You can explore Google API calls using the [HTTP file](doc/google-api.http).
 Disclaimer: history will not be kept, finished items will be removed
 
 - Backend
-  - Summary placeholder
   - Ranking placeholder
-  - Handle Google throttling/rate-limiting
   - Stabilize the error handling
-
 - Frontend
   - Polish summary tiles and their modals
   - Get rid of the AI's emoji plague
@@ -78,6 +75,7 @@ Disclaimer: history will not be kept, finished items will be removed
   - Get Google-approved with my app
   - Calculate weekly cardio & daily readiness like the official mobile app (?)
   - Sleep restlessness (?)
+  - Add formatters, linters and code styling
 
 ## License
 This project is released under the [MIT License](LICENSE)

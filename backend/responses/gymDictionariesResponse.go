@@ -23,7 +23,7 @@ type PresetComponent struct {
 	ID             int64  `json:"id"`
 	ExerciseNameID int64  `json:"exerciseNameId"`
 	ExerciseName   string `json:"exerciseName"`
-	SeqOrder       int    `json:"seqOrder"`
+	SequenceOrder  int    `json:"sequenceOrder"`
 	SupersetGroup  *int   `json:"supersetGroup"`
 }
 

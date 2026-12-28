@@ -20,40 +20,40 @@ func dsnFromEnv() string {
 	port := mustEnv("POSTGRES_PORT")
 	name := mustEnv("POSTGRES_DB")
 	user := mustEnv("POSTGRES_USER")
-	pass := mustEnv("POSTGRES_PASSWORD")
+	password := mustEnv("POSTGRES_PASSWORD")
 
 	sslMode := os.Getenv("POSTGRES_SSLMODE")
 	if sslMode == "" {
 		sslMode = "disable"
 	}
 
-	u := &url.URL{
+	connURL := &url.URL{
 		Scheme: "postgres",
-		User:   url.UserPassword(user, pass),
+		User:   url.UserPassword(user, password),
 		Host:   fmt.Sprintf("%s:%s", host, port),
 		Path:   name,
 	}
-	q := u.Query()
-	q.Set("sslmode", sslMode)
-	u.RawQuery = q.Encode()
+	query := connURL.Query()
+	query.Set("sslmode", sslMode)
+	connURL.RawQuery = query.Encode()
 
-	return u.String()
+	return connURL.String()
 }
 
 func mustEnv(key string) string {
-	v := os.Getenv(key)
-	if v == "" {
+	value := os.Getenv(key)
+	if value == "" {
 		panic(fmt.Sprintf("missing required environment variable: %s", key))
 	}
-	return v
+	return value
 }
 
-func (c *DBClient) exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	return c.Pool.Exec(ctx, sql, args...)
+func (client *DBClient) exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return client.Pool.Exec(ctx, sql, args...)
 }
 
-func (c *DBClient) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	return c.Pool.Query(ctx, sql, args...)
+func (client *DBClient) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return client.Pool.Query(ctx, sql, args...)
 }
 
 type DBClient struct {
@@ -76,22 +76,22 @@ func NewDBClient(ctx context.Context) (*DBClient, error) {
 	return &DBClient{Pool: pool}, nil
 }
 
-func (c *DBClient) Close() {
-	if c != nil && c.Pool != nil {
-		c.Pool.Close()
+func (client *DBClient) Close() {
+	if client != nil && client.Pool != nil {
+		client.Pool.Close()
 	}
 }
 
-func (c *DBClient) Read[T any](ctx context.Context, sql string, args ...any) ([]T, error) {
-	rows, err := c.query(ctx, sql, args...)
+func (client *DBClient) Read[T any](ctx context.Context, sql string, args ...any) ([]T, error) {
+	rows, err := client.query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
 }
 
-func (c *DBClient) Write(ctx context.Context, sql string, args ...any) (int64, error) {
-	tag, err := c.exec(ctx, sql, args...)
+func (client *DBClient) Write(ctx context.Context, sql string, args ...any) (int64, error) {
+	tag, err := client.exec(ctx, sql, args...)
 	if err != nil {
 		return 0, err
 	}

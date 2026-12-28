@@ -13,7 +13,7 @@ export function useHomeData(date: string) {
     (force) => getJson(`/api/v1/dailySummary/${date}`, { refresh: force ? "true" : undefined }),
     [date],
   );
-  const acts = useApi<ActivitiesResponse>(
+  const activities = useApi<ActivitiesResponse>(
     (force) => getJson("/api/v1/activities", { from: date, to: date, refresh: force ? "true" : undefined }),
     [date],
   );
@@ -24,13 +24,13 @@ export function useHomeData(date: string) {
 
   const goal = useCallback((key: NumericGoalKey) => goalOn(key, date), [goalOn, date]);
   const weightGoal = useCallback(() => weightGoalOn(date), [weightGoalOn, date]);
-  const loading = summary.loading || acts.loading || weight.loading;
+  const loading = summary.loading || activities.loading || weight.loading;
 
   const data: HomeTileData = {
     mode: "home",
     date,
     summary: summary.data ?? null,
-    activities: acts.data?.items ?? [],
+    activities: activities.data?.items ?? [],
     weight: weight.data?.points ?? [],
     goal,
     weightGoal,
@@ -38,8 +38,8 @@ export function useHomeData(date: string) {
   };
   const reload = () => {
     summary.reload();
-    acts.reload();
+    activities.reload();
     weight.reload();
   };
-  return { data, loading, error: !!(summary.error || acts.error || weight.error), reload };
+  return { data, loading, error: !!(summary.error || activities.error || weight.error), reload };
 }

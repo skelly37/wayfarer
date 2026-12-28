@@ -10,7 +10,7 @@ import "../components/rankings/rankings.css";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
 import { useSettings } from "../settings/SettingsContext";
-import { addDays, diffDays, fmtDate, todayIso } from "../utils/format";
+import { addDays, diffDays, formatDate, todayIso } from "../utils/format";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 const PERIODS: PeriodKind[] = ["year", "month", "30d", "custom"];
@@ -18,10 +18,16 @@ const PERIODS: PeriodKind[] = ["year", "month", "30d", "custom"];
 export default function RankingsPage() {
   const { prefs } = useSettings();
   const today = todayIso(prefs.timezone);
-  const { state, update, sp } = useRankingsParams(today);
-  const exerciseType = ACTIVITY_TYPES.find((a) => a.key === state.type)?.exerciseType ?? "";
+  const { state, update, searchParams } = useRankingsParams(today);
+  const exerciseType = ACTIVITY_TYPES.find((activityType) => activityType.key === state.type)?.exerciseType ?? "";
   const { data, loading, error, reload } = useApi(
-    (force) => getJson<RankingsResponse>("/api/v1/rankings", { from: state.from, to: state.to, type: exerciseType, refresh: force ? "true" : undefined }),
+    (force) =>
+      getJson<RankingsResponse>("/api/v1/rankings", {
+        from: state.from,
+        to: state.to,
+        type: exerciseType,
+        refresh: force ? "true" : undefined,
+      }),
     [state.from, state.to, exerciseType],
   );
 
@@ -30,28 +36,30 @@ export default function RankingsPage() {
 
   const rows = useMemo(() => {
     const items = [...(data?.items ?? [])];
-    const dir = sortMetric?.lowerIsBetter ? 1 : -1;
+    const direction = sortMetric?.lowerIsBetter ? 1 : -1;
     items.sort((a, b) => {
-      const x = a.metrics?.[state.sort] ?? null;
-      const y = b.metrics?.[state.sort] ?? null;
-      if (x === null && y === null) return 0;
-      if (x === null) return 1;
-      if (y === null) return -1;
-      return (x - y) * dir;
+      const valueA = a.metrics?.[state.sort] ?? null;
+      const valueB = b.metrics?.[state.sort] ?? null;
+      if (valueA === null && valueB === null) return 0;
+      if (valueA === null) return 1;
+      if (valueB === null) return -1;
+      return (valueA - valueB) * direction;
     });
     return state.limit === "all" ? items : items.slice(0, Number(state.limit));
   }, [data, state.sort, state.limit, sortMetric]);
 
   const year = Number(state.from.slice(0, 4));
-  const shift = (dir: -1 | 1) => {
-    if (state.period === "year") update({ year: String(year + dir) });
+  const shift = (direction: -1 | 1) => {
+    if (state.period === "year") update({ year: String(year + direction) });
     else if (state.period === "month") {
-      const d = new Date(Date.UTC(Number(state.from.slice(0, 4)), Number(state.from.slice(5, 7)) - 1 + dir, 1));
-      update({ month: d.toISOString().slice(0, 7) });
-    } else if (state.period === "30d") update({ end: addDays(state.to, 30 * dir) > today ? today : addDays(state.to, 30 * dir) });
-    else {
+      const date = new Date(Date.UTC(Number(state.from.slice(0, 4)), Number(state.from.slice(5, 7)) - 1 + direction, 1));
+      update({ month: date.toISOString().slice(0, 7) });
+    } else if (state.period === "30d") {
+      const shifted = addDays(state.to, 30 * direction);
+      update({ end: shifted > today ? today : shifted });
+    } else {
       const span = diffDays(state.from, state.to) + 1;
-      let to = addDays(state.to, span * dir);
+      let to = addDays(state.to, span * direction);
       if (to > today) to = today;
       update({ from: addDays(to, -(span - 1)), to });
     }
@@ -59,94 +67,113 @@ export default function RankingsPage() {
   const nextDisabled = state.to >= today;
   const label =
     state.period === "year" ? String(year)
-    : state.period === "month" ? fmtDate(state.from, prefs, { day: undefined })
-    : `${fmtDate(state.from, prefs)} – ${fmtDate(state.to, prefs)}`;
+    : state.period === "month" ? formatDate(state.from, prefs, { day: undefined })
+    : `${formatDate(state.from, prefs)} – ${formatDate(state.to, prefs)}`;
 
-  const setPeriod = (p: PeriodKind) => update({ period: p, from: state.from, to: state.to, year: String(year), month: state.from.slice(0, 7), end: state.to }, p === "custom" ? [] : ["from", "to"]);
-  const setCol = (i: number, key: string) => {
-    const cols = [...state.cols];
-    const dup = cols.indexOf(key);
-    if (dup >= 0) cols[dup] = cols[i]; // swap
-    const old = cols[i];
-    cols[i] = key;
-    update({ cols: cols.join(","), sort: state.sort === old ? key : state.sort });
+  const setPeriod = (period: PeriodKind) =>
+    update(
+      { period, from: state.from, to: state.to, year: String(year), month: state.from.slice(0, 7), end: state.to },
+      period === "custom" ? [] : ["from", "to"],
+    );
+  const setColumn = (index: number, key: string) => {
+    const columns = [...state.columns];
+    const duplicateIndex = columns.indexOf(key);
+    if (duplicateIndex >= 0) columns[duplicateIndex] = columns[index]; // swap
+    const previousKey = columns[index];
+    columns[index] = key;
+    update({ cols: columns.join(","), sort: state.sort === previousKey ? key : state.sort });
   };
   const setType = (type: string) => update({ type, cols: "", sort: "" });
 
-  const customRange = (key: "from" | "to", v: string) => {
-    let from = key === "from" ? v : state.from;
-    let to = key === "to" ? v : state.to;
+  const customRange = (key: "from" | "to", value: string) => {
+    let from = key === "from" ? value : state.from;
+    let to = key === "to" ? value : state.to;
     if (!from || !to) return;
     if (to > today) to = today;
     if (from > to) from = to;
-    if (diffDays(from, to) > 365) { if (key === "from") to = addDays(from, 365) > today ? today : addDays(from, 365); else from = addDays(to, -365); }
+    if (diffDays(from, to) > 365) {
+      if (key === "from") to = addDays(from, 365) > today ? today : addDays(from, 365);
+      else from = addDays(to, -365);
+    }
     update({ from, to });
   };
 
   return (
     <main className="page">
-      <div className="rk-head">
+      <div className="rankings-header">
         <h1>{t("rankings.title")}</h1>
         <button className="btn" onClick={reload}>↻ {t("rankings.refresh")}</button>
       </div>
-      <div className="rk-bar">
+      <div className="rankings-toolbar">
         <span>
-          <span className="rk-label">{t("rankings.filters.period")}</span>
-          <span className="rk-seg">
-            {PERIODS.map((p) => <button key={p} className={p === state.period ? "on" : ""} onClick={() => setPeriod(p)}>{t(`rankings.filters.${p}`)}</button>)}
+          <span className="rankings-label">{t("rankings.filters.period")}</span>
+          <span className="rankings-segmented">
+            {PERIODS.map((period) => (
+              <button key={period} className={period === state.period ? "is-active" : ""} onClick={() => setPeriod(period)}>
+                {t(`rankings.filters.${period}`)}
+              </button>
+            ))}
           </span>
         </span>
-        <span className="rk-range">
+        <span className="rankings-range">
           <button className="btn" onClick={() => shift(-1)} aria-label={t("rankings.filters.prev")}>◀</button>
           <strong>{label}</strong>
           <button className="btn" disabled={nextDisabled} onClick={() => shift(1)} aria-label={t("rankings.filters.next")}>▶</button>
         </span>
         {state.period === "custom" && (
-          <span className="rk-range" title={t("rankings.filters.max_year_note")}>
-            <DatePicker mode="date" ariaLabel={t("rankings.filters.from")} value={state.from} max={state.to} onConfirm={(v) => customRange("from", v)} />
+          <span className="rankings-range" title={t("rankings.filters.max_year_note")}>
+            <DatePicker mode="date" ariaLabel={t("rankings.filters.from")} value={state.from} max={state.to} onConfirm={(value) => customRange("from", value)} />
             –
-            <DatePicker mode="date" ariaLabel={t("rankings.filters.to")} value={state.to} max={today} onConfirm={(v) => customRange("to", v)} />
+            <DatePicker mode="date" ariaLabel={t("rankings.filters.to")} value={state.to} max={today} onConfirm={(value) => customRange("to", value)} />
           </span>
         )}
       </div>
-      <div className="rk-bar">
+      <div className="rankings-toolbar">
         <label>
-          <span className="rk-label">{t("rankings.filters.activity_type")}</span>
-          <select value={state.type} onChange={(e) => setType(e.target.value)}>
-            {ACTIVITY_TYPES.map((a) => <option key={a.key} value={a.key}>{t(a.labelKey)}</option>)}
+          <span className="rankings-label">{t("rankings.filters.activity_type")}</span>
+          <select value={state.type} onChange={(event) => setType(event.target.value)}>
+            {ACTIVITY_TYPES.map((activityType) => (
+              <option key={activityType.key} value={activityType.key}>{t(activityType.labelKey)}</option>
+            ))}
           </select>
         </label>
         <label>
-          <span className="rk-label">{t("rankings.filters.sort_by")}</span>
-          <select value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
-            {state.cols.map((c, i) => <option key={c} value={c}>{t("rankings.filters.column_n", { n: i + 1 })} ({t(metricByKey(c)!.labelKey)})</option>)}
+          <span className="rankings-label">{t("rankings.filters.sort_by")}</span>
+          <select value={state.sort} onChange={(event) => update({ sort: event.target.value })}>
+            {state.columns.map((columnKey, index) => (
+              <option key={columnKey} value={columnKey}>
+                {t("rankings.filters.column_n", { n: index + 1 })} ({t(metricByKey(columnKey)!.labelKey)})
+              </option>
+            ))}
           </select>
         </label>
         <span>
-          <span className="rk-label">{t("rankings.filters.limit")}</span>
-          <span className="rk-seg">
-            {(["10", "25", "all"] as Limit[]).map((l) => (
-              <button key={l} className={l === state.limit ? "on" : ""} onClick={() => update({ limit: l })}>{l === "all" ? t("rankings.filters.all") : t("rankings.filters.top_n", { n: l })}</button>
+          <span className="rankings-label">{t("rankings.filters.limit")}</span>
+          <span className="rankings-segmented">
+            {(["10", "25", "all"] as Limit[]).map((limitOption) => (
+              <button key={limitOption} className={limitOption === state.limit ? "is-active" : ""} onClick={() => update({ limit: limitOption })}>
+                {limitOption === "all" ? t("rankings.filters.all") : t("rankings.filters.top_n", { n: limitOption })}
+              </button>
             ))}
           </span>
         </span>
       </div>
 
       {error && <p className="error">{t("common.error")}</p>}
-      <div className="rk-table-wrap">
-        <table className="rk-table">
+      <div className="rankings-table-container">
+        <table className="rankings-table">
           <thead>
             <tr>
               <th>{t("rankings.table.rank")}</th>
               <th>{t("rankings.table.display_name")}</th>
               <th>{t("rankings.table.date")}</th>
-              {state.cols.map((c, i) => (
-                <th key={i}>
-                  <select value={c} onChange={(e) => setCol(i, e.target.value)} aria-label={t("rankings.filters.column_n", { n: i + 1 })}>
-                    {metrics.map((m) => <option key={m.key} value={m.key}>{t(m.labelKey)}</option>)}
+              {state.columns.map((columnKey, index) => (
+                <th key={index}>
+                  <select value={columnKey} onChange={(event) => setColumn(index, event.target.value)} aria-label={t("rankings.filters.column_n", { n: index + 1 })}>
+                    {metrics.map((metric) => <option key={metric.key} value={metric.key}>{t(metric.labelKey)}</option>)}
                   </select>
-                  <button className={`rk-sort${state.sort === c ? " on" : ""}`} onClick={() => update({ sort: c })} aria-label={t("rankings.filters.sort_by")}>
-                    {state.sort === c ? (metricByKey(c)?.lowerIsBetter ? "↑" : "↓") : "⇅"}
+                  <button className={`rankings-sort-btn${state.sort === columnKey ? " is-active" : ""}`} onClick={() => update({ sort: columnKey })} aria-label={t("rankings.filters.sort_by")}>
+                    {state.sort === columnKey ? (metricByKey(columnKey)?.lowerIsBetter ? "↑" : "↓") : "⇅"}
                   </button>
                 </th>
               ))}
@@ -154,16 +181,20 @@ export default function RankingsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.activityId}>
-                <td>{MEDALS[i] ?? ""}{i + 1}</td>
-                <td className="name">{r.name}</td>
-                <td>{fmtDate(r.startTime, prefs)}</td>
-                {state.cols.map((c) => {
-                  const v = r.metrics?.[c];
-                  return <td key={c} className="num">{v == null ? "—" : metricByKey(c)!.format(v, prefs)}</td>;
+            {rows.map((row, index) => (
+              <tr key={row.activityId}>
+                <td>{MEDALS[index] ?? ""}{index + 1}</td>
+                <td className="name">{row.name}</td>
+                <td>{formatDate(row.startTime, prefs)}</td>
+                {state.columns.map((columnKey) => {
+                  const value = row.metrics?.[columnKey];
+                  return <td key={columnKey} className="cell-numeric">{value == null ? "—" : metricByKey(columnKey)!.format(value, prefs)}</td>;
                 })}
-                <td><Link to={{ pathname: `/activities/${r.activityId}` }} state={{ from: `/rankings?${sp.toString()}` }}>{t("rankings.table.view")} →</Link></td>
+                <td>
+                  <Link to={{ pathname: `/activities/${row.activityId}` }} state={{ from: `/rankings?${searchParams.toString()}` }}>
+                    {t("rankings.table.view")} →
+                  </Link>
+                </td>
               </tr>
             ))}
           </tbody>

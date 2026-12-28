@@ -36,21 +36,21 @@ func validateTrainingInput(input TrainingInput) error {
 	if input.TrainingTypeID < 1 {
 		return errors.New("trainingTypeId required")
 	}
-	for i, exercise := range input.Exercises {
-		if exercise.SeqOrder < 1 {
-			return fmt.Errorf("exercise %d: seqOrder must be >= 1", i+1)
+	for idx, exercise := range input.Exercises {
+		if exercise.SequenceOrder < 1 {
+			return fmt.Errorf("exercise %d: sequenceOrder must be >= 1", idx+1)
 		}
 		if exercise.ExerciseNameID < 1 {
-			return fmt.Errorf("exercise %d: exerciseNameId required", i+1)
+			return fmt.Errorf("exercise %d: exerciseNameId required", idx+1)
 		}
 		if exercise.SupersetGroup != nil && *exercise.SupersetGroup < 1 {
-			return fmt.Errorf("exercise %d: supersetGroup must be >= 1 or null", i+1)
+			return fmt.Errorf("exercise %d: supersetGroup must be >= 1 or null", idx+1)
 		}
 		if err := validateSet(exercise.Actual); err != nil {
-			return fmt.Errorf("exercise %d actual: %w", i+1, err)
+			return fmt.Errorf("exercise %d actual: %w", idx+1, err)
 		}
 		if err := validateSet(exercise.SuggestedAfter); err != nil {
-			return fmt.Errorf("exercise %d suggestedAfter: %w", i+1, err)
+			return fmt.Errorf("exercise %d suggestedAfter: %w", idx+1, err)
 		}
 	}
 	return nil
@@ -94,7 +94,7 @@ func loadTraining(ctx context.Context, db *connection.DBClient, currentUserID, t
 		var exercise responses.TrainingExercise
 		var prevSeries, prevReps, prevSeconds *int
 		var prevWeight *float64
-		if err := rows.Scan(&exercise.ID, &exercise.SeqOrder, &exercise.SupersetGroup, &exercise.ExerciseNameID, &exercise.ExerciseName, &exercise.PreviousExerciseID,
+		if err := rows.Scan(&exercise.ID, &exercise.SequenceOrder, &exercise.SupersetGroup, &exercise.ExerciseNameID, &exercise.ExerciseName, &exercise.PreviousExerciseID,
 			&prevSeries, &prevReps, &prevSeconds, &prevWeight,
 			&exercise.Actual.Series, &exercise.Actual.Reps, &exercise.Actual.Seconds, &exercise.Actual.Weight,
 			&exercise.SuggestedAfter.Series, &exercise.SuggestedAfter.Reps, &exercise.SuggestedAfter.Seconds, &exercise.SuggestedAfter.Weight,
@@ -108,8 +108,8 @@ func loadTraining(ctx context.Context, db *connection.DBClient, currentUserID, t
 }
 
 func upsertExercises(ctx context.Context, tx pgx.Tx, currentUserID, trainingID int64, input TrainingInput) error {
-	for i, exercise := range input.Exercises {
-		seqOrder := i + 1
+	for idx, exercise := range input.Exercises {
+		seqOrder := idx + 1
 		var prevExerciseID *int64
 		if exercise.PreviousExerciseID != nil && *exercise.PreviousExerciseID > 0 {
 			var validPrevID int64
@@ -159,7 +159,7 @@ type TrainingInput struct {
 	GoogleActivityID *string `json:"googleActivityId"`
 	Notes            *string `json:"notes"`
 	Exercises        []struct {
-		SeqOrder           int                `json:"seqOrder"`
+		SequenceOrder      int                `json:"sequenceOrder"`
 		SupersetGroup      *int               `json:"supersetGroup"`
 		ExerciseNameID     int64              `json:"exerciseNameId"`
 		PreviousExerciseID *int64             `json:"previousExerciseId"`
@@ -284,11 +284,11 @@ func TrainingProgression(db *connection.DBClient) http.HandlerFunc {
 			if err := rows.Scan(&point.TrainingID, &point.TypeName, &startedAt, &googleActivityID,
 				&prevSeries, &prevReps, &prevSeconds, &prevWeight,
 				&point.Actual.Series, &point.Actual.Reps, &point.Actual.Seconds, &point.Actual.Weight,
-				&point.SugAfter.Series, &point.SugAfter.Reps, &point.SugAfter.Seconds, &point.SugAfter.Weight); err != nil {
+				&point.SuggestedAfter.Series, &point.SuggestedAfter.Reps, &point.SuggestedAfter.Seconds, &point.SuggestedAfter.Weight); err != nil {
 				WriteErr(w, http.StatusInternalServerError, "scan failed")
 				return
 			}
-			point.SugBefore = optSet(prevSeries, prevReps, prevSeconds, prevWeight)
+			point.SuggestedBefore = optSet(prevSeries, prevReps, prevSeconds, prevWeight)
 			point.StartedAt = startedAt.UTC().Format(time.RFC3339)
 			if googleActivityID != nil {
 				point.ActivityID = *googleActivityID

@@ -1,46 +1,69 @@
 import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceArea,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { t } from "../../i18n";
 import { chartHoverIndex, gridProps, tooltipStyle } from "../../utils/charts";
-import type { Prefs } from "../../utils/format";
-import { fmtAvg, fmtElevationM, fmtNumber, fmtTime } from "../../utils/format";
+import type { UserPreferences } from "../../utils/format";
+import { formatAverage, formatElevationMeters, formatNumber, formatTime } from "../../utils/format";
 import { HR_COLOR } from "../../utils/heartRate";
 import type { HrZone } from "../../utils/heartRate";
 import { ZoneBar, ZoneTable } from "../hr/HeartRateZones";
-import type { Pt } from "./helpers";
-import { downsample, elevStats, fmtHms, hrStats, timeInZones } from "./helpers";
+import type { TimedTrackPoint } from "./helpers";
+import { downsample, elevationStats, formatHoursMinutesSeconds, heartRateStats, timeInZones } from "./helpers";
 
-interface HrProps {
-  pts: Pt[];
+interface HeartRateSectionProps {
+  points: TimedTrackPoint[];
   zones: HrZone[];
   hrMin?: number | null;
   hrMax?: number | null;
-  hlZone?: string | null;
-  onZoneHover?: (z: string | null) => void;
-  hoverIdx: number | null;
-  onHover: (idx: number | null) => void;
-  prefs: Prefs;
+  highlightedZone?: string | null;
+  onZoneHover?: (zone: string | null) => void;
+  hoverIndex: number | null;
+  onHover: (index: number | null) => void;
+  prefs: UserPreferences;
 }
 
-export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp, onZoneHover, hoverIdx, onHover, prefs }: HrProps) {
-  const [localHlZone, setLocalHlZone] = useState<string | null>(null);
-  const hlZone = onZoneHover ? (hlZoneProp ?? null) : localHlZone;
-  const setHlZone = onZoneHover ?? setLocalHlZone;
-  const stats = useMemo(() => hrStats(pts), [pts]);
-  const zoneSecs = useMemo(() => timeInZones(pts, zones), [pts, zones]);
-  const totalSec = zoneSecs.reduce((a, b) => a + b, 0);
-  const sampled = useMemo(() => downsample(pts, 400).filter((s) => s.item.hr > 0), [pts]);
-  const zoneSecMap = useMemo(() => {
-    const out: Record<string, number> = {};
-    zones.forEach((z, i) => {
-      out[z.type] = zoneSecs[i] ?? 0;
+export function HeartRateSection({
+  points,
+  zones,
+  hrMin,
+  hrMax,
+  highlightedZone: highlightedZoneProp,
+  onZoneHover,
+  hoverIndex,
+  onHover,
+  prefs,
+}: HeartRateSectionProps) {
+  const [localHighlightedZone, setLocalHighlightedZone] = useState<string | null>(null);
+  const highlightedZone = onZoneHover ? (highlightedZoneProp ?? null) : localHighlightedZone;
+  const setHighlightedZone = onZoneHover ?? setLocalHighlightedZone;
+  const stats = useMemo(() => heartRateStats(points), [points]);
+  const zoneSeconds = useMemo(() => timeInZones(points, zones), [points, zones]);
+  const totalSec = zoneSeconds.reduce((total, seconds) => total + seconds, 0);
+  const sampled = useMemo(() => downsample(points, 400).filter((sample) => sample.item.heartRate > 0), [points]);
+  const zoneSecondsByType = useMemo(() => {
+    const map: Record<string, number> = {};
+    zones.forEach((zone, index) => {
+      map[zone.type] = zoneSeconds[index] ?? 0;
     });
-    return out;
-  }, [zones, zoneSecs]);
+    return map;
+  }, [zones, zoneSeconds]);
 
   if (!stats || !sampled.length) {
     return (
-      <section className="act-card">
+      <section className="activity-card">
         <h2>{t("activity.heart_rate.title")}</h2>
         <p className="muted">{t("activity.no_data")}</p>
       </section>
@@ -49,77 +72,77 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
 
   const globalMin = hrMin != null && hrMin > 0 ? hrMin : stats.min;
   const globalMax = hrMax != null && hrMax > 0 ? hrMax : stats.max;
-  const hasBand = sampled.some((s) => s.item.minHr != null && s.item.maxHr != null);
-  const chartData = sampled.map((s) => ({
-    i: s.i,
-    ms: s.item.ms,
-    hr: s.item.hr,
-    band: hasBand ? ([s.item.minHr ?? s.item.hr, s.item.maxHr ?? s.item.hr] as [number, number]) : undefined,
+  const hasBand = sampled.some((sample) => sample.item.minHr != null && sample.item.maxHr != null);
+  const chartData = sampled.map((sample) => ({
+    i: sample.i,
+    ms: sample.item.ms,
+    hr: sample.item.heartRate,
+    band: hasBand ? ([sample.item.minHr ?? sample.item.heartRate, sample.item.maxHr ?? sample.item.heartRate] as [number, number]) : undefined,
   }));
-  const hoverPt = hoverIdx != null && pts[hoverIdx]?.hr > 0 ? pts[hoverIdx] : null;
+  const hoverPoint = hoverIndex != null && points[hoverIndex]?.heartRate > 0 ? points[hoverIndex] : null;
   const minY = Math.max(30, Math.floor(globalMin / 10) * 10 - 10);
   const maxY = Math.ceil(globalMax / 10) * 10 + 10;
 
   return (
-    <section className="act-card">
+    <section className="activity-card">
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <h2>{t("activity.heart_rate.title")}</h2>
-        <div className="act-meta">
-          <span>{t("activity.heart_rate.avg", { bpm: fmtAvg(stats.avg, prefs) })}</span>
-          <span>{t("activity.heart_rate.min", { bpm: fmtNumber(globalMin, prefs, 0) })}</span>
-          <span>{t("activity.heart_rate.max", { bpm: fmtNumber(globalMax, prefs, 0) })}</span>
+        <div className="activity-meta">
+          <span>{t("activity.heart_rate.avg", { bpm: formatAverage(stats.avg, prefs) })}</span>
+          <span>{t("activity.heart_rate.min", { bpm: formatNumber(globalMin, prefs, 0) })}</span>
+          <span>{t("activity.heart_rate.max", { bpm: formatNumber(globalMax, prefs, 0) })}</span>
         </div>
       </div>
 
-      <div className="act-chart-box">
+      <div className="activity-chart-box">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={chartData}
             margin={{ top: 6, right: 8, left: -12, bottom: 0 }}
-            onMouseMove={(e) => {
-              const di = chartHoverIndex(e, chartData.length);
-              if (di != null) onHover(chartData[di].i);
+            onMouseMove={(event) => {
+              const dataIndex = chartHoverIndex(event, chartData.length);
+              if (dataIndex != null) onHover(chartData[dataIndex].i);
             }}
             onMouseLeave={() => onHover(null)}
           >
             <CartesianGrid {...gridProps} />
-            <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), prefs)} minTickGap={45} />
+            <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(value: number) => formatTime(new Date(value).toISOString(), prefs)} minTickGap={45} />
             <YAxis width={36} domain={[minY, maxY]} allowDataOverflow />
             <Tooltip
               contentStyle={tooltipStyle}
-              labelFormatter={(v) => fmtTime(new Date(Number(v)).toISOString(), prefs)}
-              formatter={(v, name) =>
-                Array.isArray(v)
-                  ? [`${fmtNumber(v[0], prefs, 0)}–${fmtNumber(v[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
-                  : [`${fmtAvg(Number(v), prefs)} ${t("tiles_hr.bpm")}`, name === "hr" ? t("tiles_hr.avg") : String(name)]
+              labelFormatter={(value) => formatTime(new Date(Number(value)).toISOString(), prefs)}
+              formatter={(value, name) =>
+                Array.isArray(value)
+                  ? [`${formatNumber(value[0], prefs, 0)}–${formatNumber(value[1], prefs, 0)} ${t("tiles_hr.bpm")}`, t("tiles_hr.band")]
+                  : [`${formatAverage(Number(value), prefs)} ${t("tiles_hr.bpm")}`, name === "hr" ? t("tiles_hr.avg") : String(name)]
               }
             />
-            {zones.map((z) => {
-              const y1 = Math.max(minY, z.min);
-              const y2 = z.max != null ? Math.min(z.max, maxY) : maxY;
+            {zones.map((zone) => {
+              const y1 = Math.max(minY, zone.min);
+              const y2 = zone.max != null ? Math.min(zone.max, maxY) : maxY;
               if (y2 <= y1) return null;
               return (
                 <ReferenceArea
-                  key={`a-${z.type}`}
+                  key={`a-${zone.type}`}
                   y1={y1}
                   y2={y2}
-                  fill={z.color}
-                  fillOpacity={hlZone === z.type ? 0.28 : 0.05}
+                  fill={zone.color}
+                  fillOpacity={highlightedZone === zone.type ? 0.28 : 0.05}
                   ifOverflow="hidden"
                 />
               );
             })}
             {zones
-              .filter((z) => z.min >= minY && z.min <= maxY)
-              .map((z) => (
+              .filter((zone) => zone.min >= minY && zone.min <= maxY)
+              .map((zone) => (
                 <ReferenceLine
-                  key={z.type}
-                  y={z.min}
-                  stroke={z.color}
+                  key={zone.type}
+                  y={zone.min}
+                  stroke={zone.color}
                   strokeDasharray="3 3"
-                  strokeWidth={hlZone === z.type ? 2.5 : 1}
+                  strokeWidth={highlightedZone === zone.type ? 2.5 : 1}
                   ifOverflow="hidden"
-                  label={{ value: `${z.label} ${z.min}`, position: "insideTopLeft", fontSize: 10, fill: z.color }}
+                  label={{ value: `${zone.label} ${zone.min}`, position: "insideTopLeft", fontSize: 10, fill: zone.color }}
                 />
               ))}
             <ReferenceLine
@@ -127,12 +150,12 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
               stroke="currentColor"
               strokeOpacity={0.65}
               strokeDasharray="4 4"
-              label={{ value: `${t("tiles_hr.avg")} ${fmtAvg(stats.avg, prefs)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" }}
+              label={{ value: `${t("tiles_hr.avg")} ${formatAverage(stats.avg, prefs)}`, position: "insideTopRight", fontSize: 10, fill: "currentColor" }}
             />
             {hasBand && <Area dataKey="band" stroke="none" fill={HR_COLOR} fillOpacity={0.2} isAnimationActive={false} />}
             <Line type="monotone" dataKey="hr" stroke={HR_COLOR} strokeWidth={2} dot={false} isAnimationActive={false} />
-            {hoverPt && <ReferenceLine x={hoverPt.ms} stroke="#4285f4" strokeDasharray="3 3" />}
-            {hoverPt && <ReferenceDot x={hoverPt.ms} y={hoverPt.hr} r={5} fill="#4285f4" stroke="#fff" />}
+            {hoverPoint && <ReferenceLine x={hoverPoint.ms} stroke="#4285f4" strokeDasharray="3 3" />}
+            {hoverPoint && <ReferenceDot x={hoverPoint.ms} y={hoverPoint.heartRate} r={5} fill="#4285f4" stroke="#fff" />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -140,14 +163,14 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
       {zones.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="muted" style={{ fontSize: 12 }}>{t("activity.heart_rate.time_in_zones")}</div>
-          <ZoneBar zoneSec={zoneSecMap} zones={zones} hover={hlZone} formatTime={fmtHms} />
+          <ZoneBar zoneSec={zoneSecondsByType} zones={zones} hover={highlightedZone} formatTime={formatHoursMinutesSeconds} />
           <ZoneTable
-            zoneSec={zoneSecMap}
+            zoneSec={zoneSecondsByType}
             totalSec={totalSec}
             zones={zones}
-            hover={hlZone}
-            setHover={setHlZone}
-            formatTime={fmtHms}
+            hover={highlightedZone}
+            setHover={setHighlightedZone}
+            formatTime={formatHoursMinutesSeconds}
           />
         </div>
       )}
@@ -155,58 +178,62 @@ export function HeartRateSection({ pts, zones, hrMin, hrMax, hlZone: hlZoneProp,
   );
 }
 
-interface ElevProps {
-  pts: Pt[];
+interface ElevationSectionProps {
+  points: TimedTrackPoint[];
   googleGainMm: number | null | undefined;
-  hoverIdx: number | null;
-  onHover: (idx: number | null) => void;
-  prefs: Prefs;
+  hoverIndex: number | null;
+  onHover: (index: number | null) => void;
+  prefs: UserPreferences;
 }
 
-export function ElevationSection({ pts, googleGainMm, hoverIdx, onHover, prefs }: ElevProps) {
-  const stats = useMemo(() => elevStats(pts, googleGainMm), [pts, googleGainMm]);
-  const sampled = useMemo(() => downsample(pts, 400), [pts]);
+export function ElevationSection({ points, googleGainMm, hoverIndex, onHover, prefs }: ElevationSectionProps) {
+  const stats = useMemo(() => elevationStats(points, googleGainMm), [points, googleGainMm]);
+  const sampled = useMemo(() => downsample(points, 400), [points]);
 
   if (!stats) return null;
 
-  const toDisp = (m: number) => (prefs.units === "metric" ? m : m * 3.28084);
-  const chartData = sampled.map((s) => ({ i: s.i, ms: s.item.ms, alt: Number(toDisp(s.item.altitude).toFixed(1)) }));
-  const hoverPt = hoverIdx != null && pts[hoverIdx] ? pts[hoverIdx] : null;
+  const toDisplayElevation = (meters: number) => (prefs.units === "metric" ? meters : meters * 3.28084);
+  const chartData = sampled.map((sample) => ({
+    i: sample.i,
+    ms: sample.item.ms,
+    alt: Number(toDisplayElevation(sample.item.altitude).toFixed(1)),
+  }));
+  const hoverPoint = hoverIndex != null && points[hoverIndex] ? points[hoverIndex] : null;
 
   return (
-    <section className="act-card">
+    <section className="activity-card">
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <h2>{t("activity.elevation.title")}</h2>
-        <div className="act-meta">
-          <span>{t("activity.elevation.start", { alt: fmtElevationM(stats.start, prefs) })}</span>
-          <span>{t("activity.elevation.min", { alt: fmtElevationM(stats.min, prefs) })}</span>
-          <span>{t("activity.elevation.max", { alt: fmtElevationM(stats.max, prefs) })}</span>
-          <span>{t("activity.elevation.gain", { gain: fmtElevationM(stats.gain, prefs) })}</span>
+        <div className="activity-meta">
+          <span>{t("activity.elevation.start", { alt: formatElevationMeters(stats.start, prefs) })}</span>
+          <span>{t("activity.elevation.min", { alt: formatElevationMeters(stats.min, prefs) })}</span>
+          <span>{t("activity.elevation.max", { alt: formatElevationMeters(stats.max, prefs) })}</span>
+          <span>{t("activity.elevation.gain", { gain: formatElevationMeters(stats.gain, prefs) })}</span>
         </div>
       </div>
 
-      <div className="act-chart-box">
+      <div className="activity-chart-box">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={chartData}
             margin={{ top: 6, right: 8, left: -10, bottom: 0 }}
-            onMouseMove={(e) => {
-              const di = chartHoverIndex(e, chartData.length);
-              if (di != null) onHover(chartData[di].i);
+            onMouseMove={(event) => {
+              const dataIndex = chartHoverIndex(event, chartData.length);
+              if (dataIndex != null) onHover(chartData[dataIndex].i);
             }}
             onMouseLeave={() => onHover(null)}
           >
             <CartesianGrid {...gridProps} />
-            <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => fmtTime(new Date(v).toISOString(), prefs)} minTickGap={45} />
-            <YAxis width={42} domain={["auto", "auto"]} tickFormatter={(v: number) => fmtNumber(v, prefs, 0)} />
+            <XAxis dataKey="ms" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(value: number) => formatTime(new Date(value).toISOString(), prefs)} minTickGap={45} />
+            <YAxis width={42} domain={["auto", "auto"]} tickFormatter={(value: number) => formatNumber(value, prefs, 0)} />
             <Tooltip
               contentStyle={tooltipStyle}
-              labelFormatter={(v) => fmtTime(new Date(Number(v)).toISOString(), prefs)}
-              formatter={(v) => `${fmtNumber(Number(v), prefs, 0)} ${prefs.units === "metric" ? "m" : "ft"}`}
+              labelFormatter={(value) => formatTime(new Date(Number(value)).toISOString(), prefs)}
+              formatter={(value) => `${formatNumber(Number(value), prefs, 0)} ${prefs.units === "metric" ? "m" : "ft"}`}
             />
             <Area type="monotone" dataKey="alt" stroke="#34a853" fill="#34a853" fillOpacity={0.2} isAnimationActive={false} />
-            {hoverPt && <ReferenceLine x={hoverPt.ms} stroke="#4285f4" strokeDasharray="3 3" />}
-            {hoverPt && <ReferenceDot x={hoverPt.ms} y={Number(toDisp(hoverPt.altitude).toFixed(1))} r={5} fill="#4285f4" stroke="#fff" />}
+            {hoverPoint && <ReferenceLine x={hoverPoint.ms} stroke="#4285f4" strokeDasharray="3 3" />}
+            {hoverPoint && <ReferenceDot x={hoverPoint.ms} y={Number(toDisplayElevation(hoverPoint.altitude).toFixed(1))} r={5} fill="#4285f4" stroke="#fff" />}
           </AreaChart>
         </ResponsiveContainer>
       </div>

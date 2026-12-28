@@ -20,19 +20,19 @@ const VITALS = [
 
 /** ↻ Refresh + ✎ Edit layout, or Add tile / Cancel / Done while editing. */
 export function LayoutActions({ grid, onRefresh, refreshing }: Props) {
-  const [params, setParams] = useSearchParams();
-  const picker = params.get("modal") === "add-tile";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const picker = searchParams.get("modal") === "add-tile";
 
   const openPicker = () => {
-    const p = new URLSearchParams(params);
-    p.set("modal", "add-tile");
-    setParams(p);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("modal", "add-tile");
+    setSearchParams(nextParams);
   };
 
   const closePicker = () => {
-    const p = new URLSearchParams(params);
-    p.delete("modal");
-    setParams(p, { replace: true });
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("modal");
+    setSearchParams(nextParams, { replace: true });
   };
 
   if (grid.editing) {
@@ -51,36 +51,46 @@ export function LayoutActions({ grid, onRefresh, refreshing }: Props) {
         {picker && (
           <Modal title={t("grid.edit.add_title")} onClose={closePicker}>
             <div className="tile-picker">
-              {TILES.flatMap((def) =>
-                def.id === "vital_single"
-                  ? VITALS.map((v) => (
+              {TILES.flatMap((tileDefinition) =>
+                tileDefinition.id === "vital_single"
+                  ? VITALS.map((vital) => (
                       <button
-                        key={`${def.id}-${v.key}`}
+                        key={`${tileDefinition.id}-${vital.key}`}
                         className="btn"
                         onClick={() => {
                           grid.setDraft([
                             ...grid.layout,
-                            { uid: newUid(def.id), tile: def.id, size: def.sizes[0] ?? "1x1", config: { vital: v.key } },
+                            {
+                              uid: newUid(tileDefinition.id),
+                              tile: tileDefinition.id,
+                              size: tileDefinition.sizes[0] ?? "1x1",
+                              config: { vital: vital.key },
+                            },
                           ]);
                           closePicker();
                         }}
                       >
-                        {t(def.titleKey)}: {t(v.labelKey)}
+                        {t(tileDefinition.titleKey)}: {t(vital.labelKey)}
                       </button>
                     ))
                   : [
                       <button
-                        key={def.id}
+                        key={tileDefinition.id}
                         className="btn"
                         onClick={() => {
                           grid.setDraft([
                             ...grid.layout,
-                            { uid: newUid(def.id), tile: def.id, size: def.sizes[0] ?? "1x1", config: def.defaultConfig },
+                            {
+                              uid: newUid(tileDefinition.id),
+                              tile: tileDefinition.id,
+                              size: tileDefinition.sizes[0] ?? "1x1",
+                              config: tileDefinition.defaultConfig,
+                            },
                           ]);
                           closePicker();
                         }}
                       >
-                        {t(def.titleKey)}
+                        {t(tileDefinition.titleKey)}
                       </button>,
                     ],
               )}

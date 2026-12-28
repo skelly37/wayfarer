@@ -11,7 +11,7 @@ export interface GridLayoutState {
   start: () => void;
   cancel: () => void;
   done: () => Promise<void>;
-  setDraft: (l: LayoutItem[]) => void;
+  setDraft: (layout: LayoutItem[]) => void;
 }
 
 export function useGridLayout(settingKey: string, fallback: LayoutItem[]): GridLayoutState {

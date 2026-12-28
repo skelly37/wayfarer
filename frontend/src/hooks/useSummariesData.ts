@@ -3,30 +3,31 @@ import { getJson } from "../api/client";
 import type { ActivitiesResponse, SummariesResponse, WeightResponse } from "../api/types";
 import { useSettings } from "../settings/SettingsContext";
 import type { DateRange, SummariesTileData } from "../tiles/types";
+import { addDays } from "../utils/format";
 import { useApi } from "./useApi";
 
-function useRangeData(r: DateRange) {
+function useRangeData(range: DateRange, weightFrom = range.from) {
   const days = useApi<SummariesResponse>(
-    (force) => getJson("/api/v1/summaries", { from: r.from, to: r.to, refresh: force ? "true" : undefined }),
-    [r.from, r.to],
+    (force) => getJson("/api/v1/summaries", { from: range.from, to: range.to, refresh: force ? "true" : undefined }),
+    [range.from, range.to],
   );
-  const acts = useApi<ActivitiesResponse>(
-    (force) => getJson("/api/v1/activities", { from: r.from, to: r.to, refresh: force ? "true" : undefined }),
-    [r.from, r.to],
+  const activities = useApi<ActivitiesResponse>(
+    (force) => getJson("/api/v1/activities", { from: range.from, to: range.to, refresh: force ? "true" : undefined }),
+    [range.from, range.to],
   );
   const weight = useApi<WeightResponse>(
-    (force) => getJson("/api/v1/weight", { from: r.from, to: r.to, refresh: force ? "true" : undefined }),
-    [r.from, r.to],
+    (force) => getJson("/api/v1/weight", { from: weightFrom, to: range.to, refresh: force ? "true" : undefined }),
+    [weightFrom, range.to],
   );
   return {
     days: days.data?.days ?? [],
-    activities: acts.data?.items ?? [],
+    activities: activities.data?.items ?? [],
     weight: weight.data?.points ?? [],
-    loading: days.loading || acts.loading || weight.loading,
-    error: !!(days.error || acts.error || weight.error),
+    loading: days.loading || activities.loading || weight.loading,
+    error: !!(days.error || activities.error || weight.error),
     reload: () => {
       days.reload();
-      acts.reload();
+      activities.reload();
       weight.reload();
     },
   };
@@ -34,32 +35,34 @@ function useRangeData(r: DateRange) {
 
 export function useSummariesData(range: DateRange, prevRange: DateRange) {
   const { goalOn, weightGoalOn } = useSettings();
-  const cur = useRangeData(range);
-  const prev = useRangeData(prevRange);
+  const current = useRangeData(range);
+  const lookbackFrom = addDays(range.from, -7);
+  const prevWeightFrom = lookbackFrom < prevRange.from ? lookbackFrom : prevRange.from;
+  const previous = useRangeData(prevRange, prevWeightFrom);
   const goal = useCallback((key: Parameters<SummariesTileData["goalOn"]>[0], day: string) => goalOn(key, day), [goalOn]);
-  const wGoal = useCallback((day: string) => weightGoalOn(day), [weightGoalOn]);
-  const loading = cur.loading || prev.loading;
+  const weightGoal = useCallback((day: string) => weightGoalOn(day), [weightGoalOn]);
+  const loading = current.loading || previous.loading;
   const data: SummariesTileData = {
     mode: "summaries",
     range,
     prevRange,
-    days: cur.days,
-    prevDays: prev.days,
-    activities: cur.activities,
-    prevActivities: prev.activities,
-    weight: cur.weight,
-    prevWeight: prev.weight,
+    days: current.days,
+    prevDays: previous.days,
+    activities: current.activities,
+    prevActivities: previous.activities,
+    weight: current.weight,
+    prevWeight: previous.weight,
     goalOn: goal,
-    weightGoalOn: wGoal,
+    weightGoalOn: weightGoal,
     loading,
   };
   return {
     data,
     loading,
-    error: cur.error || prev.error,
+    error: current.error || previous.error,
     reload: () => {
-      cur.reload();
-      prev.reload();
+      current.reload();
+      previous.reload();
     },
   };
 }

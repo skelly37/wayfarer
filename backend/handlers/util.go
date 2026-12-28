@@ -4,32 +4,35 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"wayfarer/auth"
 	"wayfarer/connection"
+	"wayfarer/google/responses"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
+func writeJSON(w http.ResponseWriter, statusCode int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	if v != nil {
-		_ = json.NewEncoder(w).Encode(v)
+	w.WriteHeader(statusCode)
+	if payload != nil {
+		_ = json.NewEncoder(w).Encode(payload)
 	}
 }
 
-func decode(r *http.Request, v any) error {
+func decode(r *http.Request, target any) error {
 	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
-	return json.NewDecoder(r.Body).Decode(v)
+	return json.NewDecoder(r.Body).Decode(target)
 }
 
 func userID(r *http.Request) int64 {
-	u, _ := auth.UserFrom(r.Context())
-	return u.ID
+	user, _ := auth.UserFrom(r.Context())
+	return user.ID
 }
 
 func pathID(r *http.Request) (int64, bool) {
@@ -38,68 +41,102 @@ func pathID(r *http.Request) (int64, bool) {
 }
 
 func pgCode(err error) string {
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) {
-		return pe.Code
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code
 	}
 	return ""
 }
 
 const (
 	gymTrainingPrefix = "t-"
+	defaultChunkDays  = 90
 	pgUnique          = "23505"
 	pgForeign         = "23503"
 	pgExclusion       = "23P01"
 )
 
-func userTz(r *http.Request, d *connection.DBClient, uid int64) *time.Location {
-	var tz string
-	err := d.Pool.QueryRow(r.Context(),
+func exerciseDateFilter(chunkStart, chunkEnd time.Time) string {
+	return fmt.Sprintf(`exercise.interval.civil_start_time >= "%sT00:00:00" AND exercise.interval.civil_start_time < "%sT00:00:00"`,
+		chunkStart.Format(time.DateOnly), chunkEnd.Format(time.DateOnly))
+}
+
+func parseRoundedInt64(raw string) (int64, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	parsed, err := strconv.ParseFloat(trimmed, 64)
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed <= 0 {
+		return 0, false
+	}
+	return int64(math.Round(parsed)), true
+}
+
+func intervalDurationSec(interval responses.Interval) float64 {
+	start, startErr := time.Parse(time.RFC3339, interval.StartTime)
+	end, endErr := time.Parse(time.RFC3339, interval.EndTime)
+	if startErr != nil || endErr != nil || end.Before(start) {
+		return 0
+	}
+	return end.Sub(start).Seconds()
+}
+
+func dateInTz(rfc3339 string, timezone *time.Location) (string, bool) {
+	parsed, err := time.Parse(time.RFC3339, rfc3339)
+	if err != nil {
+		return "", false
+	}
+	return parsed.In(timezone).Format(time.DateOnly), true
+}
+
+func userTz(r *http.Request, db *connection.DBClient, currentUserID int64) *time.Location {
+	var timezoneName string
+	err := db.Pool.QueryRow(r.Context(),
 		`SELECT value FROM settings WHERE user_id = $1 AND key = 'user_timezone' AND expires_at IS NULL ORDER BY valid_from DESC LIMIT 1`,
-		uid).Scan(&tz)
+		currentUserID).Scan(&timezoneName)
 	if err == nil {
-		if loc, err := time.LoadLocation(tz); err == nil {
-			return loc
+		if location, err := time.LoadLocation(timezoneName); err == nil {
+			return location
 		}
 	}
 	if header := r.Header.Get("X-Timezone"); header != "" {
-		if loc, err := time.LoadLocation(header); err == nil {
-			return loc
+		if location, err := time.LoadLocation(header); err == nil {
+			return location
 		}
 	}
 	return time.UTC
 }
 
-func dayRange(r *http.Request, loc *time.Location) (start, end *time.Time, from, toExcl string, err error) {
+func dayRange(r *http.Request, location *time.Location) (start, end *time.Time, from, toExclusive string, err error) {
 	if param := r.URL.Query().Get("from"); param != "" {
-		t, e := time.ParseInLocation(time.DateOnly, param, loc)
-		if e != nil {
+		parsed, parseErr := time.ParseInLocation(time.DateOnly, param, location)
+		if parseErr != nil {
 			return nil, nil, "", "", fmt.Errorf("invalid from")
 		}
-		start, from = &t, param
+		start, from = &parsed, param
 	}
 
 	if param := r.URL.Query().Get("to"); param != "" {
-		t, e := time.ParseInLocation(time.DateOnly, param, loc)
-		if e != nil {
+		parsed, parseErr := time.ParseInLocation(time.DateOnly, param, location)
+		if parseErr != nil {
 			return nil, nil, "", "", fmt.Errorf("invalid to")
 		}
-		t = t.AddDate(0, 0, 1)
-		end, toExcl = &t, t.Format(time.DateOnly)
+		parsed = parsed.AddDate(0, 0, 1)
+		end, toExclusive = &parsed, parsed.Format(time.DateOnly)
 	}
 
 	return
 }
 
 func optInt(r *http.Request, name string) *int64 {
-	if val, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); err == nil {
-		return &val
+	if parsed, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); err == nil {
+		return &parsed
 	}
 	return nil
 }
 
-func WriteErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
+func WriteErr(w http.ResponseWriter, statusCode int, message string) {
+	writeJSON(w, statusCode, map[string]string{"error": message})
 }
 
 func RunParallel(tasks ...func()) {
@@ -112,8 +149,8 @@ func RunParallel(tasks ...func()) {
 		}
 		wg.Go(func() {
 			defer func() {
-				if r := recover(); r != nil {
-					panics <- r
+				if recovered := recover(); recovered != nil {
+					panics <- recovered
 				}
 			}()
 			task()
@@ -122,7 +159,7 @@ func RunParallel(tasks ...func()) {
 
 	wg.Wait()
 	close(panics)
-	if p, ok := <-panics; ok {
-		panic(p)
+	if panicValue, ok := <-panics; ok {
+		panic(panicValue)
 	}
 }

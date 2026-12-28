@@ -44,13 +44,13 @@ var scopes = []string{
 }
 
 type tokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
-	Scope        string `json:"scope"`
-	IDToken      string `json:"id_token"`
-	Error        string `json:"error"`
-	ErrorDesc    string `json:"error_description"`
+	AccessToken      string `json:"access_token"`
+	RefreshToken     string `json:"refresh_token"`
+	ExpiresIn        int    `json:"expires_in"`
+	Scope            string `json:"scope"`
+	IDToken          string `json:"id_token"`
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
 }
 
 type idClaims struct {
@@ -59,14 +59,14 @@ type idClaims struct {
 	Name  string `json:"name"`
 }
 
-type ctxKey struct{}
+type userContextKey struct{}
 
 func randomToken() string {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
+	randomBytes := make([]byte, 32)
+	if _, err := rand.Read(randomBytes); err != nil {
 		panic(err)
 	}
-	return base64.RawURLEncoding.EncodeToString(buf)
+	return base64.RawURLEncoding.EncodeToString(randomBytes)
 }
 
 func hashToken(token string) []byte {
@@ -74,9 +74,9 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
-func (s *Service) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+func (service *Service) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: value, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookie,
+		Name: name, Value: value, Path: "/", HttpOnly: true, Secure: service.config.SecureCookie,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds()),
 	})
 }
@@ -88,12 +88,12 @@ func safeReturn(path string) string {
 	return path
 }
 
-func (s *Service) tokenRequest(ctx context.Context, form url.Values) (*tokenResponse, error) {
-	form.Set("client_id", s.cfg.ClientID)
-	form.Set("client_secret", s.cfg.ClientSecret)
+func (service *Service) tokenRequest(ctx context.Context, form url.Values) (*tokenResponse, error) {
+	form.Set("client_id", service.config.ClientID)
+	form.Set("client_secret", service.config.ClientSecret)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := s.http.Do(req)
+	resp, err := service.httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (s *Service) tokenRequest(ctx context.Context, form url.Values) (*tokenResp
 		if tokenResp.Error == "invalid_grant" {
 			return nil, ErrReauth
 		}
-		return nil, fmt.Errorf("token endpoint: %s %s", tokenResp.Error, tokenResp.ErrorDesc)
+		return nil, fmt.Errorf("token endpoint: %s %s", tokenResp.Error, tokenResp.ErrorDescription)
 	}
 	return &tokenResp, nil
 }
@@ -142,21 +142,21 @@ func hasAllScopes(granted string, required []string) bool {
 			have["profile"] = true
 		}
 	}
-	for _, req := range required {
-		if !have[req] {
+	for _, requiredScope := range required {
+		if !have[requiredScope] {
 			return false
 		}
 	}
 	return true
 }
 
-func (s *Service) saveLogin(ctx context.Context, claims idClaims, tokenResp *tokenResponse) (int64, error) {
+func (service *Service) saveLogin(ctx context.Context, claims idClaims, tokenResp *tokenResponse) (int64, error) {
 	name := claims.Name
 	if name == "" {
 		name = claims.Email
 	}
 	var userID int64
-	err := s.db.Pool.QueryRow(ctx,
+	err := service.db.Pool.QueryRow(ctx,
 		`INSERT INTO users (name, google_sub, email) VALUES ($1, $2, $3)
 		 ON CONFLICT (google_sub) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email
 		 RETURNING id`, name, claims.Sub, claims.Email).Scan(&userID)
@@ -164,17 +164,17 @@ func (s *Service) saveLogin(ctx context.Context, claims idClaims, tokenResp *tok
 		return 0, err
 	}
 
-	accessEnc, err := s.box.Seal(tokenResp.AccessToken)
+	encryptedAccessToken, err := service.tokenCipher.Seal(tokenResp.AccessToken)
 	if err != nil {
 		return 0, err
 	}
-	var refreshEnc []byte // NULL => keep the previously stored one
+	var encryptedRefreshToken []byte // NULL => keep the previously stored one
 	if tokenResp.RefreshToken != "" {
-		if refreshEnc, err = s.box.Seal(tokenResp.RefreshToken); err != nil {
+		if encryptedRefreshToken, err = service.tokenCipher.Seal(tokenResp.RefreshToken); err != nil {
 			return 0, err
 		}
 	}
-	_, err = s.db.Write(ctx,
+	_, err = service.db.Write(ctx,
 		`INSERT INTO google_tokens (user_id, access_token_enc, refresh_token_enc, access_expires_at, scopes)
 		 VALUES ($1, $2, $3, $4, $5)
 		 ON CONFLICT (user_id) DO UPDATE SET
@@ -182,33 +182,33 @@ func (s *Service) saveLogin(ctx context.Context, claims idClaims, tokenResp *tok
 		   refresh_token_enc = COALESCE(EXCLUDED.refresh_token_enc, google_tokens.refresh_token_enc),
 		   access_expires_at = EXCLUDED.access_expires_at,
 		   scopes = EXCLUDED.scopes, updated_at = now()`,
-		userID, accessEnc, refreshEnc, time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second), tokenResp.Scope)
+		userID, encryptedAccessToken, encryptedRefreshToken, time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second), tokenResp.Scope)
 	return userID, err
 }
 
-func (s *Service) loadTokens(ctx context.Context, userID int64) (accessToken string, refreshEnc []byte, expiresAt time.Time, err error) {
-	var accessEnc []byte
-	err = s.db.Pool.QueryRow(ctx,
+func (service *Service) loadTokens(ctx context.Context, userID int64) (accessToken string, encryptedRefreshToken []byte, expiresAt time.Time, err error) {
+	var encryptedAccessToken []byte
+	err = service.db.Pool.QueryRow(ctx,
 		`SELECT access_token_enc, refresh_token_enc, access_expires_at FROM google_tokens WHERE user_id = $1`,
-		userID).Scan(&accessEnc, &refreshEnc, &expiresAt)
+		userID).Scan(&encryptedAccessToken, &encryptedRefreshToken, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, expiresAt, ErrReauth
 	}
 	if err != nil {
 		return "", nil, expiresAt, err
 	}
-	accessToken, err = s.box.Open(accessEnc)
+	accessToken, err = service.tokenCipher.Open(encryptedAccessToken)
 	return
 }
 
-func (s *Service) userFromRequest(r *http.Request) (User, bool) {
+func (service *Service) userFromRequest(r *http.Request) (User, bool) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil || cookie.Value == "" {
 		return User{}, false
 	}
 	var user User
 	var email *string
-	err = s.db.Pool.QueryRow(r.Context(),
+	err = service.db.Pool.QueryRow(r.Context(),
 		`SELECT u.id, u.name, u.email
 		 FROM sessions s
 		 JOIN users u ON u.id = s.user_id
@@ -234,11 +234,11 @@ type Config struct {
 }
 
 type Service struct {
-	cfg  Config
-	db   *connection.DBClient
-	box  *Box
-	http *http.Client
-	mtx  sync.Mutex // token refresh
+	config       Config
+	db           *connection.DBClient
+	tokenCipher  *Box
+	httpClient   *http.Client
+	refreshMutex sync.Mutex // token refresh
 }
 
 type User struct {
@@ -248,40 +248,40 @@ type User struct {
 }
 
 func NewServiceFromEnv(dbClient *connection.DBClient) (*Service, error) {
-	cfg := Config{
+	config := Config{
 		ClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		ClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
 		RedirectURI:  os.Getenv("GOOGLE_REDIRECT_URI"),
 		FrontendURL:  strings.TrimRight(os.Getenv("FRONTEND_URL"), "/"),
 		SecureCookie: os.Getenv("COOKIE_SECURE") == "true",
 	}
-	if cfg.RedirectURI == "" {
+	if config.RedirectURI == "" {
 		return nil, errors.New("GOOGLE_REDIRECT_URI is required")
 	}
-	if cfg.ClientID == "" || cfg.ClientSecret == "" {
+	if config.ClientID == "" || config.ClientSecret == "" {
 		return nil, errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required")
 	}
-	box, err := NewBox(os.Getenv("TOKEN_ENC_KEY"))
+	tokenCipher, err := NewBox(os.Getenv("TOKEN_ENC_KEY"))
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, db: dbClient, box: box, http: &http.Client{Timeout: 15 * time.Second}}, nil
+	return &Service{config: config, db: dbClient, tokenCipher: tokenCipher, httpClient: &http.Client{Timeout: 15 * time.Second}}, nil
 }
 
 func UserFrom(ctx context.Context) (User, bool) {
-	user, ok := ctx.Value(ctxKey{}).(User)
+	user, ok := ctx.Value(userContextKey{}).(User)
 	return user, ok
 }
 
 // GET /api/v1/auth/login?returnTo=/rankings
-func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
+func (service *Service) Login(w http.ResponseWriter, r *http.Request) {
 	state := randomToken()
-	s.setCookie(w, stateCookie, state, 10*time.Minute)
-	s.setCookie(w, returnCookie, url.QueryEscape(safeReturn(r.URL.Query().Get("returnTo"))), 10*time.Minute)
+	service.setCookie(w, stateCookie, state, 10*time.Minute)
+	service.setCookie(w, returnCookie, url.QueryEscape(safeReturn(r.URL.Query().Get("returnTo"))), 10*time.Minute)
 
 	query := url.Values{
-		"client_id":     {s.cfg.ClientID},
-		"redirect_uri":  {s.cfg.RedirectURI},
+		"client_id":     {service.config.ClientID},
+		"redirect_uri":  {service.config.RedirectURI},
 		"response_type": {"code"},
 		"scope":         {strings.Join(scopes, " ")},
 		"state":         {state},
@@ -292,9 +292,9 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/v1/auth/callback?code=...&state=...
-func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
-	fail := func(msg string, code int) {
-		http.Error(w, msg, code)
+func (service *Service) Callback(w http.ResponseWriter, r *http.Request) {
+	fail := func(message string, code int) {
+		http.Error(w, message, code)
 	}
 	storedState, err := r.Cookie(stateCookie)
 	if err != nil || subtle.ConstantTimeCompare([]byte(storedState.Value), []byte(r.URL.Query().Get("state"))) != 1 {
@@ -302,23 +302,23 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	returnTo := "/"
-	if returnCookieVal, err := r.Cookie(returnCookie); err == nil {
-		if unescaped, err := url.QueryUnescape(returnCookieVal.Value); err == nil {
+	if returnCookieValue, err := r.Cookie(returnCookie); err == nil {
+		if unescaped, err := url.QueryUnescape(returnCookieValue.Value); err == nil {
 			returnTo = safeReturn(unescaped)
 		}
 	}
-	s.setCookie(w, stateCookie, "", -1)
-	s.setCookie(w, returnCookie, "", -1)
+	service.setCookie(w, stateCookie, "", -1)
+	service.setCookie(w, returnCookie, "", -1)
 
-	if authErr := r.URL.Query().Get("error"); authErr != "" { // e.g. user pressed "Cancel"
-		http.Redirect(w, r, s.cfg.FrontendURL+"/login?error="+url.QueryEscape(authErr), http.StatusFound)
+	if authError := r.URL.Query().Get("error"); authError != "" { // e.g. user pressed "Cancel"
+		http.Redirect(w, r, service.config.FrontendURL+"/login?error="+url.QueryEscape(authError), http.StatusFound)
 		return
 	}
 
-	tokenResp, err := s.tokenRequest(r.Context(), url.Values{
+	tokenResp, err := service.tokenRequest(r.Context(), url.Values{
 		"grant_type":   {"authorization_code"},
 		"code":         {r.URL.Query().Get("code")},
-		"redirect_uri": {s.cfg.RedirectURI},
+		"redirect_uri": {service.config.RedirectURI},
 	})
 	if err != nil {
 		log.Printf("auth callback code exchange failed: %v", err)
@@ -327,7 +327,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if !hasAllScopes(tokenResp.Scope, scopes) {
 		log.Printf("auth callback missing required scopes: got %q", tokenResp.Scope)
-		http.Redirect(w, r, s.cfg.FrontendURL+"/login?error=missing_scopes", http.StatusFound)
+		http.Redirect(w, r, service.config.FrontendURL+"/login?error=missing_scopes", http.StatusFound)
 		return
 	}
 	claims, err := parseIDToken(tokenResp.IDToken)
@@ -337,7 +337,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := s.saveLogin(r.Context(), claims, tokenResp)
+	userID, err := service.saveLogin(r.Context(), claims, tokenResp)
 	if err != nil {
 		log.Printf("auth callback saveLogin failed: %v", err)
 		fail("could not save login", http.StatusInternalServerError)
@@ -345,7 +345,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	session := randomToken()
-	_, err = s.db.Write(r.Context(),
+	_, err = service.db.Write(r.Context(),
 		`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
 		hashToken(session), userID, time.Now().Add(sessionTTL))
 	if err != nil {
@@ -353,13 +353,13 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		fail("could not create session", http.StatusInternalServerError)
 		return
 	}
-	s.setCookie(w, sessionCookie, session, sessionTTL)
-	http.Redirect(w, r, s.cfg.FrontendURL+returnTo, http.StatusFound)
+	service.setCookie(w, sessionCookie, session, sessionTTL)
+	http.Redirect(w, r, service.config.FrontendURL+returnTo, http.StatusFound)
 }
 
 // Return access token, refreshing it beforehand if necessary
-func (s *Service) TokenFor(ctx context.Context, userID int64) (string, error) {
-	accessToken, refreshEnc, expiresAt, err := s.loadTokens(ctx, userID)
+func (service *Service) TokenFor(ctx context.Context, userID int64) (string, error) {
+	accessToken, encryptedRefreshToken, expiresAt, err := service.loadTokens(ctx, userID)
 	if err != nil {
 		return "", err
 	}
@@ -367,67 +367,67 @@ func (s *Service) TokenFor(ctx context.Context, userID int64) (string, error) {
 		return accessToken, nil
 	}
 
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
+	service.refreshMutex.Lock()
+	defer service.refreshMutex.Unlock()
 	// Somebody may have refreshed while we waited for the lock.
-	if accessToken, refreshEnc, expiresAt, err = s.loadTokens(ctx, userID); err != nil {
+	if accessToken, encryptedRefreshToken, expiresAt, err = service.loadTokens(ctx, userID); err != nil {
 		return "", err
 	}
 	if time.Until(expiresAt) > refreshSkew {
 		return accessToken, nil
 	}
-	if len(refreshEnc) == 0 {
-		_, _ = s.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
-		_, _ = s.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
+	if len(encryptedRefreshToken) == 0 {
+		_, _ = service.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+		_, _ = service.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
 		return "", ErrReauth
 	}
-	refreshToken, err := s.box.Open(refreshEnc)
+	refreshToken, err := service.tokenCipher.Open(encryptedRefreshToken)
 	if err != nil {
-		_, _ = s.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
-		_, _ = s.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
+		_, _ = service.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+		_, _ = service.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
 		return "", ErrReauth
 	}
-	tokenResp, err := s.tokenRequest(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
+	tokenResp, err := service.tokenRequest(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
 	if err != nil {
 		if errors.Is(err, ErrReauth) {
-			_, _ = s.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
-			_, _ = s.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
+			_, _ = service.db.Write(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+			_, _ = service.db.Write(ctx, `DELETE FROM google_tokens WHERE user_id = $1`, userID)
 		}
 		return "", err
 	}
-	accessEnc, err := s.box.Seal(tokenResp.AccessToken)
+	encryptedAccessToken, err := service.tokenCipher.Seal(tokenResp.AccessToken)
 	if err != nil {
 		return "", err
 	}
-	var newRefreshEnc []byte // Google only occasionally rotates it
+	var newEncryptedRefreshToken []byte // Google only occasionally rotates it
 	if tokenResp.RefreshToken != "" {
-		if newRefreshEnc, err = s.box.Seal(tokenResp.RefreshToken); err != nil {
+		if newEncryptedRefreshToken, err = service.tokenCipher.Seal(tokenResp.RefreshToken); err != nil {
 			return "", err
 		}
 	}
-	_, err = s.db.Write(ctx,
+	_, err = service.db.Write(ctx,
 		`UPDATE google_tokens SET access_token_enc = $2, access_expires_at = $3,
 		   refresh_token_enc = COALESCE($4, refresh_token_enc), updated_at = now()
 		 WHERE user_id = $1`,
-		userID, accessEnc, time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second), newRefreshEnc)
+		userID, encryptedAccessToken, time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second), newEncryptedRefreshToken)
 	return tokenResp.AccessToken, err
 }
 
-func (s *Service) RequireUser(next http.Handler) http.Handler {
+func (service *Service) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := s.userFromRequest(r)
+		user, ok := service.userFromRequest(r)
 		if !ok {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"authenticated":false}`))
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, user)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey{}, user)))
 	})
 }
 
 // GET /api/v1/auth/me
-func (s *Service) Me(w http.ResponseWriter, r *http.Request) {
+func (service *Service) Me(w http.ResponseWriter, r *http.Request) {
 	user, ok := UserFrom(r.Context())
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -442,10 +442,10 @@ func (s *Service) Me(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v1/auth/logout.
 // Drops the session only; Google tokens stay – relogin without a new consent screen
-func (s *Service) Logout(w http.ResponseWriter, r *http.Request) {
+func (service *Service) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		_, _ = s.db.Write(r.Context(), `DELETE FROM sessions WHERE token_hash = $1`, hashToken(cookie.Value))
+		_, _ = service.db.Write(r.Context(), `DELETE FROM sessions WHERE token_hash = $1`, hashToken(cookie.Value))
 	}
-	s.setCookie(w, sessionCookie, "", -1)
+	service.setCookie(w, sessionCookie, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }

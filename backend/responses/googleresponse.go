@@ -16,8 +16,8 @@ type ProfileResponse struct {
 }
 
 type WeightPoint struct {
-	Time string  `json:"time"`
-	Kg   float64 `json:"kg"`
+	Time      string  `json:"time"`
+	Kilograms float64 `json:"kilograms"`
 }
 
 type WeightResponse struct {
@@ -25,13 +25,13 @@ type WeightResponse struct {
 }
 
 type ActivityItem struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"` // gps | training | activity
-	Name        string   `json:"name"`
-	StartTime   string   `json:"startTime"`
-	DurationSec *float64 `json:"durationSec"`
-	TrainingID  *int64   `json:"trainingId"`
-	GoogleID    *string  `json:"googleId"`
+	ID              string   `json:"id"`
+	Kind            string   `json:"kind"` // gps | training | activity
+	Name            string   `json:"name"`
+	StartTime       string   `json:"startTime"`
+	DurationSeconds *float64 `json:"durationSeconds"`
+	TrainingID      *int64   `json:"trainingId"`
+	GoogleID        *string  `json:"googleId"`
 }
 
 type ActivitiesResponse struct {
@@ -55,7 +55,7 @@ type TrackPoint struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 	Altitude  float64 `json:"altitude"`
-	HR        int64   `json:"hr"`
+	HeartRate int64   `json:"heartRate"`
 }
 
 type ActivityTrackResponse struct {
