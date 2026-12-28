@@ -1,4 +1,4 @@
-import { fmtDistanceMm, fmtNumber } from "../../utils/format";
+import { fmtAvg, fmtDistanceAvgMm, fmtDistanceMm } from "../../utils/format";
 import { makeMetricTile } from "../_shared/metric";
 
 export default makeMetricTile({
@@ -9,5 +9,6 @@ export default makeMetricTile({
   goalToNative: (g) => g * 1000, // meters -> mm
   toDisplay: (mm, p) => (p.units === "metric" ? mm / 1e6 : mm / 1609344),
   fmt: (mm, p) => fmtDistanceMm(mm, p),
-  fmtDisplay: (v, p) => `${fmtNumber(v, p, 2)} ${p.units === "metric" ? "km" : "mi"}`,
+  fmtAvg: (mm, p) => fmtDistanceAvgMm(mm, p),
+  fmtDisplay: (v, p) => `${fmtAvg(v, p, 2)} ${p.units === "metric" ? "km" : "mi"}`,
 });

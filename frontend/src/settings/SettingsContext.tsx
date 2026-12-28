@@ -5,7 +5,32 @@ import type { SettingRow } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import type { Prefs } from "../utils/format";
 
-export type GoalKey = "goal_steps" | "goal_distance" | "goal_sleep" | "goal_weight";
+export type NumericGoalKey = "goal_steps" | "goal_distance" | "goal_sleep";
+export type GoalKey = NumericGoalKey | "goal_weight";
+
+export interface WeightGoalRange {
+  min: number;
+  max: number;
+}
+
+export function parseWeightGoal(raw: string | undefined): WeightGoalRange | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      const min = Number(parsed.min);
+      const max = Number(parsed.max);
+      if (isFinite(min) && isFinite(max) && min > 0 && max > 0 && min <= max) {
+        return { min, max };
+      }
+      return null;
+    }
+  } catch {
+    // fallback for legacy single numeric string
+  }
+  const n = Number(raw);
+  return isFinite(n) && n > 0 ? { min: n, max: n } : null;
+}
 
 interface SettingsState {
   loading: boolean;
@@ -15,7 +40,8 @@ interface SettingsState {
   get: (key: string) => string | undefined;
   /** value of a key that was in effect on a given day ("YYYY-MM-DD"), numeric goal helper below */
   getOn: (key: string, day: string) => string | undefined;
-  goalOn: (key: GoalKey, day: string) => number | null;
+  goalOn: (key: NumericGoalKey, day: string) => number | null;
+  weightGoalOn: (day: string) => WeightGoalRange | null;
   /** all rows for key, newest first */
   history: (key: string) => SettingRow[];
   /** Save a setting (see api/types.ts for semantics) and reload. */
@@ -23,11 +49,10 @@ interface SettingsState {
   reload: () => void;
 }
 
-const DEFAULT_GOALS: Record<GoalKey, number | null> = {
+const DEFAULT_GOALS: Record<NumericGoalKey, number> = {
   goal_steps: 10000,
   goal_distance: 8000, // meters
   goal_sleep: 480, // minutes
-  goal_weight: null,
 };
 
 const Ctx = createContext<SettingsState | undefined>(undefined);
@@ -57,11 +82,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 
   const goalOn = useCallback(
-    (key: GoalKey, day: string) => {
+    (key: NumericGoalKey, day: string) => {
       const v = getOn(key, day);
       const n = v === undefined ? NaN : Number(v);
       return isFinite(n) ? n : DEFAULT_GOALS[key];
     },
+    [getOn],
+  );
+
+  const weightGoalOn = useCallback(
+    (day: string) => parseWeightGoal(getOn("goal_weight", day)),
     [getOn],
   );
 
@@ -75,7 +105,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
-  return <Ctx.Provider value={{ loading, rows, prefs, get, getOn, goalOn, history, save, reload }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ loading, rows, prefs, get, getOn, goalOn, weightGoalOn, history, save, reload }}>{children}</Ctx.Provider>;
 }
 
 export function useSettings(): SettingsState {

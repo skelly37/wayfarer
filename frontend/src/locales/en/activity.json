@@ -12,6 +12,8 @@
       "edit_training": "Edit Training",
       "pair_training": "Pair Existing Training",
       "pair_google": "Pair with Google Activity",
+      "export_tcx": "Export TCX",
+      "export_json": "Export JSON",
       "refresh": "Refresh",
       "manual_source": "Manual entry"
     },
@@ -28,11 +30,16 @@
       "event_resume": "Resume"
     },
     "distance": {
-      "title": "Distance",
+      "title": "Metrics",
       "distance": "Distance",
       "steps_total": "Steps total",
+      "swim_lengths": "Swim lengths",
+      "pool_length": "Pool length",
+      "elevation_gain": "Elevation gain",
       "pace_km": "Pace (min/km)",
       "pace_mi": "Pace (min/mi)",
+      "pace_100m": "Pace (min/100m)",
+      "pace_100yd": "Pace (min/100yd)",
       "speed_km": "Speed (km/h)",
       "speed_mi": "Speed (mph)"
     },
@@ -44,7 +51,6 @@
       "avg_line_label": "Avg BPM",
       "time_in_zones": "Time in each zone",
       "zones": {
-        "below": "Below zones",
         "light": "Light",
         "moderate": "Moderate",
         "vigorous": "Vigorous",
@@ -102,10 +108,12 @@
       "title_existing": "Pair existing training",
       "title_google": "Pair with Google activity",
       "none_existing": "No standalone trainings on that day.",
-      "none_google": "No Google activities on that day.",
+      "none_google": "No Strength Training activities on that day.",
       "error": "Pairing failed."
     },
     "map": {
+      "fullscreen_enter": "Fullscreen",
+      "fullscreen_exit": "Exit fullscreen",
       "layers": {
         "hybrid": "Hybrid",
         "topo": "Topo",

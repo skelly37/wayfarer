@@ -14,8 +14,9 @@ import type {
 } from "../../api/types";
 import { t } from "../../i18n";
 import type { Prefs } from "../../utils/format";
-import { fmtDate, fmtTime, fmtWeightKg, todayIso } from "../../utils/format";
-import { timeOf, zonedToUtcIso } from "./helpers";
+import { fmtDate, fmtTime, fmtWeightKg, todayIso, zonedToUtcIso } from "../../utils/format";
+import { DatePicker } from "../DatePicker";
+import { isStrengthTraining, timeOf } from "./helpers";
 
 interface RowDraft {
   exerciseNameId: number;
@@ -120,7 +121,7 @@ export function GymTrainingPanel({
         const used = new Set(linked.items.map((it) => it.googleActivityId).filter((v): v is string => !!v));
         setGoogleOpts(
           (sum.exercises ?? [])
-            .filter((ex: GoogleExerciseSummary) => !ex.exerciseMetadata?.hasGps && !used.has(ex.id))
+            .filter((ex: GoogleExerciseSummary) => isStrengthTraining(ex) && !ex.exerciseMetadata?.hasGps && !used.has(ex.id))
             .map((ex: GoogleExerciseSummary) => ({
               id: ex.id,
               label: `${ex.displayName || ex.exerciseType} (${fmtTime(ex.interval.startTime, prefs)})`,
@@ -409,7 +410,10 @@ export function GymTrainingPanel({
         )}
         {!googleActivityId && (
           <>
-            <label>{t("activity.training.date")} <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span>{t("activity.training.date")}</span>
+              <DatePicker mode="date" value={date} max={today} ariaLabel={t("activity.training.date")} onConfirm={setDate} />
+            </span>
             <label>{t("activity.training.time")} <input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
           </>
         )}

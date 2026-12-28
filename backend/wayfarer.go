@@ -72,7 +72,8 @@ func main() {
 	guard("GET /api/v1/weight", scoped(authSvc, handlers.Weight))
 	guard("GET /api/v1/activities", scoped(authSvc, handlers.Activities))
 	guard("GET /api/v1/activities/{id}", scoped(authSvc, handlers.ActivityDetail))
-	guard("GET /api/v1/activities/{id}/track", scoped(authSvc, handlers.ActivityTrack))
+	guard("GET /api/v1/activities/{id}/tcx", scoped(authSvc, handlers.GetTcx))
+	guard("GET /api/v1/activities/{id}/track", scoped(authSvc, handlers.GetActivityTrack))
 
 	// placeholders
 	fn("GET /api/v1/summaries", handlers.Summaries)

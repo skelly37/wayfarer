@@ -154,15 +154,12 @@ func (c *GoogleClient) Post[T any](endpoint string, payload io.Reader, params ur
 	return result
 }
 
-func (c *GoogleClient) GetTcx(exerciseId string) responses.ExerciseTcx {
+func (c *GoogleClient) GetTcxRaw(exerciseId string) []byte {
 	endpoint := Tcx(exerciseId)
 	params := TcxParams()
-	var result responses.ExerciseTcx
 	cacheKey := c.BuildCacheKey(http.MethodGet, endpoint, params, nil)
 	if cached, ok := c.ReadCache(cacheKey); ok {
-		if err := xml.Unmarshal([]byte(cached), &result); err == nil {
-			return result
-		}
+		return []byte(cached)
 	}
 
 	resp, err := c.do(http.MethodGet, endpoint, nil, params)
@@ -176,11 +173,16 @@ func (c *GoogleClient) GetTcx(exerciseId string) responses.ExerciseTcx {
 		panic(fmt.Sprintf("GET TCX %s failed with status %d: %s", endpoint, resp.StatusCode, string(responseBody)))
 	}
 
-	err = xml.Unmarshal(responseBody, &result)
-	if err != nil {
+	c.WriteCache(cacheKey, string(responseBody), true)
+	return responseBody
+}
+
+func (c *GoogleClient) GetTcx(exerciseId string) responses.ExerciseTcx {
+	raw := c.GetTcxRaw(exerciseId)
+	var result responses.ExerciseTcx
+	if err := xml.Unmarshal(raw, &result); err != nil {
 		panic("GET TCX failed: " + err.Error())
 	}
-	c.WriteCache(cacheKey, string(responseBody), true)
 	return result
 }
 

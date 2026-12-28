@@ -62,22 +62,10 @@ Disclaimer: history will not be kept, finished items will be removed
   - Stabilize the error handling
 
 - Frontend
-  - Polish all tiles and their modals
-    - Home
-    - Summaries
+  - Polish summary tiles and their modals
   - Get rid of the AI's emoji plague
-  - Stabilize the calendar exploration
   - Polish the color palette (esp. popups on hover)
   - Obtain a logo
-  - Polish Heart Rate display globally
-    - Unify the zones display and their text (it's good on the tile)
-    - Remove the 0-30 zone (add to light)
-    - Print cutoff values, not just the average
-  - All averages should be up to 2-digit precision
-  - Reorganize sleep
-    - HR first, then hypnogram and stages in the end
-    - Hypnogram should not be a line, but like in the mobile app
-  - When linking a training, list only Strength Training
   - Export TCX visualizer as a separate component that accepts both our format and actual TCX. Can be a separate repo, but also make it available without logging in
   - Add an option to export training data, to e.g. csv
   - Test mobile responsiveness

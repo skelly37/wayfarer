@@ -88,7 +88,7 @@ export interface SettingRow {
  *  goal_steps: steps (number)                  default 10000
  *  goal_distance: meters (number)              default 8000
  *  goal_sleep: minutes (number)                default 480
- *  goal_weight: kilograms (number)             no default (absent => no goal)
+ *  goal_weight: JSON {"min":number,"max":number} kg (legacy number supported), no default (absent => no goal)
  *  dashboard_layout_home / dashboard_layout_summaries: JSON of LayoutItem[]
  */
 export type TileSize = "1x1" | "2x1" | "2x2" | "4x1";
@@ -215,9 +215,10 @@ export interface TrackPoint {
 }
 /**
  * GET /api/v1/activities/{id}   (REAL for Google ids and "t-<id>")
- *   -> ActivityDetail. 404 when nothing found.
- * GET /api/v1/activities/{id}/track -> { points: TrackPoint[] }  (Google TCX flattened; [] if none/no GPS)
- * Query ?refresh=true on both bypasses cache.
+ *   -> ActivityDetail (includes `track` for GPS exercises, or 1-min `heartRate` for non-GPS exercises). 404 when nothing found.
+ * GET /api/v1/activities/{id}/tcx -> raw XML forwarded from Google TCX (?download=true adds attachment disposition)
+ * GET /api/v1/activities/{id}/track -> { points: TrackPoint[] } (?download=true adds indented attachment disposition)
+ * Query ?refresh=true bypasses cache.
  */
 export interface ActivityDetail {
   id: string;
@@ -227,6 +228,13 @@ export interface ActivityDetail {
   source: string; // device name | "Manual entry"
   google: GoogleExerciseSummary | null;
   training: Training | null;
+  track: TrackPoint[];
+  heartRate: {
+    readings: HeartRateReading[];
+    zones: HeartRateZone[];
+    min: number;
+    max: number;
+  };
 }
 
 // ---------- trainings ----------

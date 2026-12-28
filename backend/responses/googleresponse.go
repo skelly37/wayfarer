@@ -46,6 +46,8 @@ type ActivityDetail struct {
 	Source    string          `json:"source"`
 	Google    *GoogleExercise `json:"google"`
 	Training  *Training       `json:"training"`
+	Track     []TrackPoint    `json:"track"`
+	HeartRate HeartRate       `json:"heartRate"`
 }
 
 type TrackPoint struct {

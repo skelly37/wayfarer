@@ -5,6 +5,7 @@ import type { RankingsResponse } from "../api/types";
 import { ACTIVITY_TYPES, metricByKey, metricsForType } from "../components/rankings/metrics";
 import { useRankingsParams } from "../components/rankings/useRankingsParams";
 import type { Limit, PeriodKind } from "../components/rankings/useRankingsParams";
+import { DatePicker } from "../components/DatePicker";
 import "../components/rankings/rankings.css";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
@@ -102,9 +103,9 @@ export default function RankingsPage() {
         </span>
         {state.period === "custom" && (
           <span className="rk-range" title={t("rankings.filters.max_year_note")}>
-            <input type="date" aria-label={t("rankings.filters.from")} value={state.from} max={state.to} onChange={(e) => customRange("from", e.target.value)} />
+            <DatePicker mode="date" ariaLabel={t("rankings.filters.from")} value={state.from} max={state.to} onConfirm={(v) => customRange("from", v)} />
             –
-            <input type="date" aria-label={t("rankings.filters.to")} value={state.to} max={today} onChange={(e) => customRange("to", e.target.value)} />
+            <DatePicker mode="date" ariaLabel={t("rankings.filters.to")} value={state.to} max={today} onConfirm={(v) => customRange("to", v)} />
           </span>
         )}
       </div>

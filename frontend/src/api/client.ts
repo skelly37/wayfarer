@@ -48,3 +48,20 @@ export async function sendJson<T = void>(method: "POST" | "PUT" | "DELETE", path
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const res = await api(path);
+  if (!res.ok) throw new ApiError(res.status, `GET ${path} failed: ${res.status}`);
+  const disp = res.headers.get("Content-Disposition") ?? "";
+  const match = /filename="([^"]+)"/.exec(disp);
+  const filename = match?.[1] || fallbackName;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -1,15 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import { t } from "../../i18n";
 import type { Prefs } from "../../utils/format";
 import { fmtElevationM } from "../../utils/format";
-import type { Pt, Zone } from "./helpers";
+import type { HrZone } from "../../utils/heartRate";
+import type { Pt } from "./helpers";
 import { downsample, zoneIndex } from "./helpers";
 
 type LayerKind = "hybrid" | "topo" | "satellite";
 type ColorBy = "hr" | "elev";
+
+const TOPO_MAX_ZOOM = 17;
+const DEFAULT_MAX_ZOOM = 18;
 
 function elevColor(alt: number, min: number, max: number): string {
   const ratio = max > min ? (alt - min) / (max - min) : 0.5;
@@ -19,7 +23,7 @@ function elevColor(alt: number, min: number, max: number): string {
 
 interface Props {
   pts: Pt[];
-  zones: Zone[];
+  zones: HrZone[];
   hlZone?: string | null;
   maxElevIdx: number | null;
   hoverIdx: number | null;
@@ -27,9 +31,113 @@ interface Props {
   prefs: Prefs;
 }
 
+function MapController({ layer }: { layer: LayerKind }) {
+  const map = useMap();
+  const savedZoomRef = useRef<number | null>(null);
+  const prevLayerRef = useRef<LayerKind>(layer);
+
+  useEffect(() => {
+    const el = map.getContainer();
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, [map]);
+
+  useEffect(() => {
+    const onZoomEnd = () => {
+      if (layer === "topo" && map.getZoom() < TOPO_MAX_ZOOM) {
+        savedZoomRef.current = null;
+      }
+    };
+    map.on("zoomend", onZoomEnd);
+    return () => {
+      map.off("zoomend", onZoomEnd);
+    };
+  }, [map, layer]);
+
+  useEffect(() => {
+    const prev = prevLayerRef.current;
+    if (prev !== "topo" && layer === "topo") {
+      if (map.getZoom() > TOPO_MAX_ZOOM) {
+        savedZoomRef.current = map.getZoom();
+        map.setZoom(TOPO_MAX_ZOOM, { animate: false });
+      }
+      map.setMaxZoom(TOPO_MAX_ZOOM);
+    } else if (prev === "topo" && layer !== "topo") {
+      map.setMaxZoom(DEFAULT_MAX_ZOOM);
+      if (savedZoomRef.current != null) {
+        map.setZoom(savedZoomRef.current, { animate: false });
+        savedZoomRef.current = null;
+      }
+    }
+    prevLayerRef.current = layer;
+  }, [layer, map]);
+
+  return null;
+}
+
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+
+function getFullscreenEl(): Element | null {
+  return document.fullscreenElement ?? (document as FsDoc).webkitFullscreenElement ?? null;
+}
+
 export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover, prefs }: Props) {
   const [layer, setLayer] = useState<LayerKind>("hybrid");
   const [colorBy, setColorBy] = useState<ColorBy>("hr");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(getFullscreenEl() === cardRef.current);
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !getFullscreenEl()) setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFullscreen]);
+
+  const toggleFullscreen = async () => {
+    const el = cardRef.current as FsEl | null;
+    if (!el) return;
+    if (getFullscreenEl() === el) {
+      const doc = document as FsDoc;
+      if (doc.exitFullscreen) {
+        await doc.exitFullscreen().catch(() => {});
+      } else {
+        await doc.webkitExitFullscreen?.();
+      }
+      return;
+    }
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      return;
+    }
+    try {
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+      } else {
+        setIsFullscreen(true);
+      }
+    } catch {
+      setIsFullscreen(true);
+    }
+  };
 
   const gpsPts = useMemo(
     () =>
@@ -53,7 +161,7 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
       let zKey: string | null = null;
       if (zones.length > 0 && a.pt.hr > 0) {
         const z = zones[zoneIndex(a.pt.hr, zones)];
-        zKey = z.key;
+        zKey = z.type;
         if (colorBy === "hr") color = z.color;
       }
       if (colorBy === "elev") {
@@ -66,7 +174,7 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
           [a.pt.latitude, a.pt.longitude],
           [b.pt.latitude, b.pt.longitude],
         ],
-        color: focused ? zones.find((z) => z.key === hlZone)?.color ?? color : color,
+        color: focused ? zones.find((z) => z.type === hlZone)?.color ?? color : color,
         opacity: dimmed ? 0.25 : 1,
         weight: focused ? 6 : 4,
         idx: a.origIdx,
@@ -84,7 +192,7 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
   const hoverPt = hoverIdx != null && pts[hoverIdx] ? pts[hoverIdx] : null;
 
   return (
-    <section className="act-card">
+    <section ref={cardRef} className={`act-card act-map-card${isFullscreen ? " is-fullscreen" : ""}`}>
       <div className="act-map-bar">
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {(["hybrid", "topo", "satellite"] as LayerKind[]).map((k) => (
@@ -105,18 +213,51 @@ export function ActivityMap({ pts, zones, hlZone, maxElevIdx, hoverIdx, onHover,
       </div>
 
       <div className="act-map-wrap">
-        <MapContainer bounds={bounds} boundsOptions={{ padding: [20, 20] }} style={{ height: "100%", width: "100%" }}>
+        <button
+          type="button"
+          className="act-map-fs"
+          aria-label={t(isFullscreen ? "activity.map.fullscreen_exit" : "activity.map.fullscreen_enter")}
+          title={t(isFullscreen ? "activity.map.fullscreen_exit" : "activity.map.fullscreen_enter")}
+          onClick={(e) => {
+            e.stopPropagation();
+            void toggleFullscreen();
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          {isFullscreen ? (
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" />
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />
+            </svg>
+          )}
+        </button>
+        <MapContainer bounds={bounds} boundsOptions={{ padding: [20, 20] }} maxZoom={DEFAULT_MAX_ZOOM} style={{ height: "100%", width: "100%" }}>
+          <MapController layer={layer} />
           {layer === "topo" ? (
-            <TileLayer url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png" attribution="OpenTopoMap" />
+            <TileLayer
+              key="topo"
+              url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+              attribution="OpenTopoMap"
+              maxZoom={TOPO_MAX_ZOOM}
+              maxNativeZoom={TOPO_MAX_ZOOM}
+            />
           ) : (
             <>
               <TileLayer
+                key="esri-imagery"
                 url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                 attribution="Esri"
+                maxZoom={DEFAULT_MAX_ZOOM}
               />
               {layer === "hybrid" && (
                 <TileLayer
+                  key="esri-ref"
                   url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                  maxZoom={DEFAULT_MAX_ZOOM}
                 />
               )}
             </>

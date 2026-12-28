@@ -8,6 +8,7 @@ import { TileGrid } from "../components/grid/TileGrid";
 import { LayoutActions } from "../components/grid/LayoutActions";
 import { useGridLayout } from "../components/grid/useGridLayout";
 import { DEFAULT_HOME_LAYOUT } from "../components/grid/layout";
+import { DatePicker } from "../components/DatePicker";
 import "../components/grid/grid.css";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,16 +50,14 @@ export default function HomePage() {
           <button className="btn" onClick={() => setDate(addDays(date, -1))} aria-label={t("home.date_picker.prev_day_aria")}>
             ◀
           </button>
-          <label title={fmtDate(date, prefs, { weekday: "long" })}>
-            <span className="muted" style={{ marginRight: 6 }}>{fmtDate(date, prefs, { weekday: "long", year: undefined, month: undefined, day: undefined })}</span>
-            <input
-              type="date"
-              value={date}
-              max={today}
-              aria-label={t("home.date_picker.pick_aria")}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-            />
-          </label>
+          <span className="muted" style={{ marginRight: 2 }}>{fmtDate(date, prefs, { weekday: "long", year: undefined, month: undefined, day: undefined })}</span>
+          <DatePicker
+            mode="date"
+            value={date}
+            max={today}
+            ariaLabel={t("home.date_picker.pick_aria")}
+            onConfirm={setDate}
+          />
           <button className="btn" disabled={date >= today} onClick={() => setDate(addDays(date, 1))} aria-label={t("home.date_picker.next_day_aria")}>
             ▶
           </button>

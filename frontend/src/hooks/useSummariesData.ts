@@ -33,10 +33,11 @@ function useRangeData(r: DateRange) {
 }
 
 export function useSummariesData(range: DateRange, prevRange: DateRange) {
-  const { goalOn } = useSettings();
+  const { goalOn, weightGoalOn } = useSettings();
   const cur = useRangeData(range);
   const prev = useRangeData(prevRange);
   const goal = useCallback((key: Parameters<SummariesTileData["goalOn"]>[0], day: string) => goalOn(key, day), [goalOn]);
+  const wGoal = useCallback((day: string) => weightGoalOn(day), [weightGoalOn]);
   const loading = cur.loading || prev.loading;
   const data: SummariesTileData = {
     mode: "summaries",
@@ -49,6 +50,7 @@ export function useSummariesData(range: DateRange, prevRange: DateRange) {
     weight: cur.weight,
     prevWeight: prev.weight,
     goalOn: goal,
+    weightGoalOn: wGoal,
     loading,
   };
   return {

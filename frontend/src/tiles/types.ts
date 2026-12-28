@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { ActivityListItem, DailySummary, DayAggregate, TileSize, WeightPoint } from "../api/types";
-import type { GoalKey } from "../settings/SettingsContext";
+import type { NumericGoalKey, WeightGoalRange } from "../settings/SettingsContext";
 
 export type { TileSize };
 
@@ -19,7 +19,8 @@ export interface HomeTileData {
   /** weight points (ascending) from ~90 days before `date` up to `date` */
   weight: WeightPoint[];
   /** goal in effect on `date` (units: see api/types.ts SettingRow docs); null = no goal */
-  goal: (key: GoalKey) => number | null;
+  goal: (key: NumericGoalKey) => number | null;
+  weightGoal: () => WeightGoalRange | null;
   loading: boolean;
 }
 export interface SummariesTileData {
@@ -33,7 +34,8 @@ export interface SummariesTileData {
   weight: WeightPoint[]; // within range
   prevWeight: WeightPoint[];
   /** goal in effect on a given day */
-  goalOn: (key: GoalKey, day: string) => number | null;
+  goalOn: (key: NumericGoalKey, day: string) => number | null;
+  weightGoalOn: (day: string) => WeightGoalRange | null;
   loading: boolean;
 }
 export type TileData = HomeTileData | SummariesTileData;
