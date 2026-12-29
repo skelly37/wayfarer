@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"wayfarer/connection"
@@ -199,7 +200,9 @@ func safeExportFilename(id, extension string) string {
 func Profile(server *connection.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		response := outputs.ProfileResponse{}
-		_ = server.DB.Pool.QueryRow(r.Context(), `SELECT name FROM users WHERE id = $1`, server.Profile.UserID).Scan(&response.Name)
+		if server.DB != nil && server.DB.Pool != nil {
+			_ = server.DB.Pool.QueryRow(r.Context(), `SELECT name FROM users WHERE id = $1`, server.Profile.UserID).Scan(&response.Name)
+		}
 
 		profile := server.Profile.Get[responses.ProfileResponse]("me", url.Values{"personFields": {"names,photos"}})
 		if len(profile.Names) > 0 && profile.Names[0].DisplayName != "" {
@@ -224,6 +227,14 @@ func Weight(server *connection.Server) http.HandlerFunc {
 		start, end, _, _, err := dayRange(r, timezone)
 		if err != nil || start == nil || end == nil {
 			WriteErr(w, http.StatusBadRequest, "from and to are required (YYYY-MM-DD)")
+			return
+		}
+		if !start.Before(*end) {
+			WriteErr(w, http.StatusBadRequest, "from must be before or equal to to")
+			return
+		}
+		if start.AddDate(0, 0, maxRangeDays).Before(*end) {
+			WriteErr(w, http.StatusBadRequest, fmt.Sprintf("date range cannot exceed %d days", maxRangeDays))
 			return
 		}
 		todayDate := time.Now().In(timezone).Format(time.DateOnly)
@@ -251,6 +262,14 @@ func Activities(server *connection.Server) http.HandlerFunc {
 		start, end, _, _, err := dayRange(r, timezone)
 		if err != nil || start == nil || end == nil {
 			WriteErr(w, http.StatusBadRequest, "from and to are required (YYYY-MM-DD)")
+			return
+		}
+		if !start.Before(*end) {
+			WriteErr(w, http.StatusBadRequest, "from must be before or equal to to")
+			return
+		}
+		if start.AddDate(0, 0, maxRangeDays).Before(*end) {
+			WriteErr(w, http.StatusBadRequest, fmt.Sprintf("date range cannot exceed %d days", maxRangeDays))
 			return
 		}
 		todayDate := time.Now().In(timezone).Format(time.DateOnly)
@@ -349,8 +368,8 @@ func ActivityDetail(server *connection.Server) http.HandlerFunc {
 		currentUserID := server.Health.UserID
 
 		if strings.HasPrefix(id, gymTrainingPrefix) {
-			var trainingID int64
-			if _, err := fmt.Sscanf(id, gymTrainingPrefix+"%d", &trainingID); err != nil {
+			trainingID, err := strconv.ParseInt(strings.TrimPrefix(id, gymTrainingPrefix), 10, 64)
+			if err != nil || trainingID <= 0 {
 				WriteErr(w, http.StatusNotFound, "not found")
 				return
 			}

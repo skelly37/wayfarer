@@ -50,6 +50,7 @@ func pgCode(err error) string {
 const (
 	gymTrainingPrefix = "t-"
 	defaultChunkDays  = 90
+	maxRangeDays      = 366
 	pgUnique          = "23505"
 	pgForeign         = "23503"
 	pgExclusion       = "23P01"
@@ -90,13 +91,15 @@ func dateInTz(rfc3339 string, timezone *time.Location) (string, bool) {
 }
 
 func userTz(r *http.Request, db *connection.DBClient, currentUserID int64) *time.Location {
-	var timezoneName string
-	err := db.Pool.QueryRow(r.Context(),
-		`SELECT value FROM settings WHERE user_id = $1 AND key = 'user_timezone' AND expires_at IS NULL ORDER BY valid_from DESC LIMIT 1`,
-		currentUserID).Scan(&timezoneName)
-	if err == nil {
-		if location, err := time.LoadLocation(timezoneName); err == nil {
-			return location
+	if db != nil && db.Pool != nil {
+		var timezoneName string
+		err := db.Pool.QueryRow(r.Context(),
+			`SELECT value FROM settings WHERE user_id = $1 AND key = 'user_timezone' AND expires_at IS NULL ORDER BY valid_from DESC LIMIT 1`,
+			currentUserID).Scan(&timezoneName)
+		if err == nil {
+			if location, err := time.LoadLocation(timezoneName); err == nil {
+				return location
+			}
 		}
 	}
 	if header := r.Header.Get("X-Timezone"); header != "" {
@@ -128,11 +131,16 @@ func dayRange(r *http.Request, location *time.Location) (start, end *time.Time, 
 	return
 }
 
-func optInt(r *http.Request, name string) *int64 {
-	if parsed, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); err == nil {
-		return &parsed
+func optInt(r *http.Request, name string) (*int64, error) {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return nil, nil
 	}
-	return nil
+	parsed, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s", name)
+	}
+	return &parsed, nil
 }
 
 func WriteErr(w http.ResponseWriter, statusCode int, message string) {

@@ -75,9 +75,13 @@ func hashToken(token string) []byte {
 }
 
 func (service *Service) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+	maxAgeSeconds := int(maxAge.Seconds())
+	if maxAge < 0 {
+		maxAgeSeconds = -1
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: name, Value: value, Path: "/", HttpOnly: true, Secure: service.config.SecureCookie,
-		SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds()),
+		SameSite: http.SameSiteLaxMode, MaxAge: maxAgeSeconds,
 	})
 }
 

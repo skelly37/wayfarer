@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	maxSummaryDays = 366
-	hrChunkDays    = 14
+	hrChunkDays = 14
 )
 
 type rawSummaries struct {
@@ -391,8 +390,8 @@ func Summaries(server *connection.Server) http.HandlerFunc {
 			WriteErr(w, http.StatusBadRequest, "from must be before or equal to to")
 			return
 		}
-		if start.AddDate(0, 0, maxSummaryDays).Before(*end) {
-			WriteErr(w, http.StatusBadRequest, fmt.Sprintf("date range cannot exceed %d days", maxSummaryDays))
+		if start.AddDate(0, 0, maxRangeDays).Before(*end) {
+			WriteErr(w, http.StatusBadRequest, fmt.Sprintf("date range cannot exceed %d days", maxRangeDays))
 			return
 		}
 

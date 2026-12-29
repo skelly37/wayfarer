@@ -26,13 +26,18 @@ func Settings(db *connection.DBClient) http.HandlerFunc {
 			var validFrom time.Time
 			var expiresAt *time.Time
 			if err := rows.Scan(&setting.Key, &setting.Value, &validFrom, &expiresAt); err != nil {
-				continue
+				WriteErr(w, http.StatusInternalServerError, "scan failed")
+				return
 			}
 			setting.ValidFrom = validFrom.UTC().Format(time.DateOnly)
 			if expiresAt != nil {
 				setting.ExpiresAt = new(expiresAt.UTC().Format(time.DateOnly))
 			}
 			items = append(items, setting)
+		}
+		if err := rows.Err(); err != nil {
+			WriteErr(w, http.StatusInternalServerError, "read failed")
+			return
 		}
 		writeJSON(w, http.StatusOK, responses.SettingsResponse{Items: items})
 	}
