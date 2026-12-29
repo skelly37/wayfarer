@@ -34,6 +34,20 @@ func TestSettings_PlainKeyOverwritesInPlaceWithoutHistory(t *testing.T) {
 	if res.Items[0].Key != "theme" || res.Items[0].Value != "dark" || res.Items[0].ExpiresAt != nil {
 		t.Fatalf("unexpected setting row: %+v", res.Items[0])
 	}
+
+	// User isolation: User B does not see User A's settings and updating User B does not affect User A.
+	_, cookieB := createUser(t, "Settings Plain B")
+	resB := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookieB))
+	if len(resB.Items) != 0 {
+		t.Fatalf("user B should not see user A's settings, got %+v", resB.Items)
+	}
+	if rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "solarized"}, cookieB); rec.Code != http.StatusNoContent {
+		t.Fatalf("user B PUT theme expected 204, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	resAAfter := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
+	if len(resAAfter.Items) != 1 || resAAfter.Items[0].Value != "dark" {
+		t.Fatalf("expected user A's theme to remain 'dark', got %+v", resAAfter.Items)
+	}
 }
 
 func TestSettings_GoalKeyTracksHistoryClosesPreviousAndMergesSameValue(t *testing.T) {

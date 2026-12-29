@@ -698,6 +698,13 @@ func TestGoogleCache_ServesFromPostgresCacheAndRefreshesWhenRequested(t *testing
 	if len(c4) != 1 || !strings.Contains(c4[0].RawContent, "72500") {
 		t.Fatalf("expected cache to still hold 72500 after 4th request, got %+v", c4)
 	}
+
+	// User isolation: User B requesting the same URL must miss User A's cache and get current upstream (75kg).
+	_, cookieB := createUser(t, "Cache User B")
+	wB := decodeJSON[responses.WeightResponse](t, app.doRequest(t, http.MethodGet, target, nil, cookieB, tz))
+	if hits.Load() != 3 || wB.Points[0].Kilograms != 75 {
+		t.Fatalf("expected user B to bypass user A's cache (hits=3, 75kg), got hits=%d points=%+v", hits.Load(), wB.Points)
+	}
 }
 
 func TestGoogleCache_SkipsCacheWhenUserIDIsZero(t *testing.T) {
