@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type googleCacheRow struct {
+type CacheRow struct {
 	RawContent    string    `db:"raw_content"`
 	ExpiresAt     time.Time `db:"expires_at"`
 	IsRefreshable bool      `db:"is_refreshable"`
@@ -54,7 +54,7 @@ func (client *GoogleClient) ReadCache(key string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	rows, err := pgx.CollectRows(rawRows, pgx.RowToStructByName[googleCacheRow])
+	rows, err := pgx.CollectRows(rawRows, pgx.RowToStructByName[CacheRow])
 	if err != nil || len(rows) == 0 {
 		return "", false
 	}

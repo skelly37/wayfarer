@@ -158,20 +158,22 @@ func upsertExercises(ctx context.Context, tx pgx.Tx, currentUserID, trainingID i
 	return nil
 }
 
+type TrainingExerciseInput struct {
+	SequenceOrder      int                `json:"sequenceOrder"`
+	SupersetGroup      *int               `json:"supersetGroup"`
+	ExerciseNameID     int64              `json:"exerciseNameId"`
+	PreviousExerciseID *int64             `json:"previousExerciseId"`
+	Actual             responses.SetValue `json:"actual"`
+	SuggestedAfter     responses.SetValue `json:"suggestedAfter"`
+	Notes              *string            `json:"notes"`
+}
+
 type TrainingInput struct {
-	TrainingTypeID   int64   `json:"trainingTypeId"`
-	StartedAt        string  `json:"startedAt"`
-	GoogleActivityID *string `json:"googleActivityId"`
-	Notes            *string `json:"notes"`
-	Exercises        []struct {
-		SequenceOrder      int                `json:"sequenceOrder"`
-		SupersetGroup      *int               `json:"supersetGroup"`
-		ExerciseNameID     int64              `json:"exerciseNameId"`
-		PreviousExerciseID *int64             `json:"previousExerciseId"`
-		Actual             responses.SetValue `json:"actual"`
-		SuggestedAfter     responses.SetValue `json:"suggestedAfter"`
-		Notes              *string            `json:"notes"`
-	} `json:"exercises"`
+	TrainingTypeID   int64                   `json:"trainingTypeId"`
+	StartedAt        string                  `json:"startedAt"`
+	GoogleActivityID *string                 `json:"googleActivityId"`
+	Notes            *string                 `json:"notes"`
+	Exercises        []TrainingExerciseInput `json:"exercises"`
 }
 
 // GET /api/v1/gymTrainings?type=&exercise=&from=&to=

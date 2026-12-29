@@ -43,6 +43,11 @@ func Settings(db *connection.DBClient) http.HandlerFunc {
 	}
 }
 
+type SettingInput struct {
+	Value     string  `json:"value"`
+	ValidFrom *string `json:"validFrom"`
+}
+
 // PUT /api/v1/settings/{key}
 // - non-goal keys without validFrom (e.g. dashboard_layout_*, general prefs): overwrite in place (no history)
 // - temporal keys (goal_* or explicit validFrom): replace rows >= validFrom, close active row < validFrom, insert new row
@@ -54,10 +59,7 @@ func SaveSetting(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusBadRequest, "key required")
 			return
 		}
-		var input struct {
-			Value     string  `json:"value"`
-			ValidFrom *string `json:"validFrom"`
-		}
+		var input SettingInput
 		if err := decode(r, &input); err != nil {
 			WriteErr(w, http.StatusBadRequest, "invalid body")
 			return

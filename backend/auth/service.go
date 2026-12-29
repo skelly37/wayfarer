@@ -251,6 +251,11 @@ type User struct {
 	Email string `json:"email"`
 }
 
+type MeResponse struct {
+	Authenticated bool `json:"authenticated"`
+	User
+}
+
 func NewServiceFromEnv(dbClient *connection.DBClient) (*Service, error) {
 	config := Config{
 		ClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
@@ -438,10 +443,7 @@ func (service *Service) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(struct {
-		Authenticated bool `json:"authenticated"`
-		User
-	}{true, user})
+	_ = json.NewEncoder(w).Encode(MeResponse{Authenticated: true, User: user})
 }
 
 // POST /api/v1/auth/logout.

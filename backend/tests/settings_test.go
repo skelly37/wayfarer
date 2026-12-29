@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 	"time"
+	"wayfarer/handlers"
 	"wayfarer/responses"
 )
 
@@ -12,12 +13,12 @@ func TestSettings_PlainKeyOverwritesInPlaceWithoutHistory(t *testing.T) {
 	app := newTestApp(t, nil)
 	_, cookie := createUser(t, "Settings Plain")
 
-	rec1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", map[string]any{"value": "light"}, cookie)
+	rec1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "light"}, cookie)
 	if rec1.Code != http.StatusNoContent {
 		t.Fatalf("PUT theme light expected 204, got %d (%s)", rec1.Code, rec1.Body.String())
 	}
 
-	rec2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", map[string]any{"value": "dark"}, cookie)
+	rec2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "dark"}, cookie)
 	if rec2.Code != http.StatusNoContent {
 		t.Fatalf("PUT theme dark expected 204, got %d (%s)", rec2.Code, rec2.Body.String())
 	}
@@ -42,18 +43,18 @@ func TestSettings_GoalKeyTracksHistoryClosesPreviousAndMergesSameValue(t *testin
 	tz := [2]string{"X-Timezone", "UTC"}
 
 	// Initial goal
-	r1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", map[string]any{
-		"value":     "8000",
-		"validFrom": "2025-01-01",
+	r1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
+		Value:     "8000",
+		ValidFrom: new("2025-01-01"),
 	}, cookie, tz)
 	if r1.Code != http.StatusNoContent {
 		t.Fatalf("step 1 expected 204, got %d (%s)", r1.Code, r1.Body.String())
 	}
 
 	// Change goal from 2025-02-01 -> closes previous row at 2025-02-01
-	r2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", map[string]any{
-		"value":     "10000",
-		"validFrom": "2025-02-01",
+	r2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
+		Value:     "10000",
+		ValidFrom: new("2025-02-01"),
 	}, cookie, tz)
 	if r2.Code != http.StatusNoContent {
 		t.Fatalf("step 2 expected 204, got %d (%s)", r2.Code, r2.Body.String())
@@ -76,9 +77,9 @@ func TestSettings_GoalKeyTracksHistoryClosesPreviousAndMergesSameValue(t *testin
 	}
 
 	// Setting 2025-02-01 back to 8000 merges with the previous row and reopens it.
-	r3 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", map[string]any{
-		"value":     "8000",
-		"validFrom": "2025-02-01",
+	r3 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
+		Value:     "8000",
+		ValidFrom: new("2025-02-01"),
 	}, cookie, tz)
 	if r3.Code != http.StatusNoContent {
 		t.Fatalf("step 3 merge expected 204, got %d (%s)", r3.Code, r3.Body.String())
@@ -110,9 +111,9 @@ func TestSettings_GoalKeyPreservesContiguousHistoryAcrossValueChanges(t *testing
 	}
 
 	for _, ch := range changes {
-		rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", map[string]any{
-			"value":     ch.value,
-			"validFrom": ch.validFrom,
+		rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
+			Value:     ch.value,
+			ValidFrom: new(ch.validFrom),
 		}, cookie, tz)
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("PUT goal_steps=%s from %s expected 204, got %d (%s)", ch.value, ch.validFrom, rec.Code, rec.Body.String())
@@ -182,8 +183,8 @@ func TestSettings_RejectsMalformedBodyInvalidDateAndFutureValidFrom(t *testing.T
 		body any
 	}{
 		{"malformed_json", "{not-json"},
-		{"invalid_validFrom", map[string]any{"value": "9000", "validFrom": "bad-date"}},
-		{"future_validFrom", map[string]any{"value": "9000", "validFrom": futureDate}},
+		{"invalid_validFrom", handlers.SettingInput{Value: "9000", ValidFrom: new("bad-date")}},
+		{"future_validFrom", handlers.SettingInput{Value: "9000", ValidFrom: new(futureDate)}},
 	}
 
 	for _, tc := range cases {

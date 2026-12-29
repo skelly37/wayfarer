@@ -13,24 +13,24 @@ import (
 
 var errUnknownExercise = errors.New("unknown exercise")
 
-type gymTypeInput struct {
+type GymTypeInput struct {
 	Name string `json:"name"`
 }
 
-type gymExerciseInput struct {
+type GymExerciseInput struct {
 	Name            string  `json:"name"`
 	TrainingTypeIDs []int64 `json:"trainingTypeIds"`
 }
 
-type presetComponentInput struct {
+type PresetComponentInput struct {
 	ExerciseNameID int64 `json:"exerciseNameId"`
 	SupersetGroup  *int  `json:"supersetGroup"`
 }
 
-type gymPresetInput struct {
+type GymPresetInput struct {
 	Name           string                 `json:"name"`
 	TrainingTypeID int64                  `json:"trainingTypeId"`
-	Components     []presetComponentInput `json:"components"`
+	Components     []PresetComponentInput `json:"components"`
 }
 
 func replaceExerciseAssignments(ctx context.Context, tx pgx.Tx, currentUserID, exerciseID int64, typeIDs []int64) ([]int64, error) {
@@ -88,7 +88,7 @@ func loadPreset(ctx context.Context, db *connection.DBClient, currentUserID, pre
 	return &preset, rows.Err()
 }
 
-func replacePresetComponents(ctx context.Context, tx pgx.Tx, currentUserID, presetID int64, components []presetComponentInput) error {
+func replacePresetComponents(ctx context.Context, tx pgx.Tx, currentUserID, presetID int64, components []PresetComponentInput) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM training_presets_component WHERE training_preset_id=$1`, presetID); err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func GymTypes(db *connection.DBClient) http.HandlerFunc {
 func CreateGymType(db *connection.DBClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		currentUserID := userID(r)
-		var input gymTypeInput
+		var input GymTypeInput
 		if err := decode(r, &input); err != nil || input.Name == "" {
 			WriteErr(w, http.StatusBadRequest, "name required")
 			return
@@ -172,7 +172,7 @@ func UpdateGymType(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		var input gymTypeInput
+		var input GymTypeInput
 		if err := decode(r, &input); err != nil || input.Name == "" {
 			WriteErr(w, http.StatusBadRequest, "name required")
 			return
@@ -270,7 +270,7 @@ func GymExercises(db *connection.DBClient) http.HandlerFunc {
 func CreateGymExercise(db *connection.DBClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		currentUserID := userID(r)
-		var input gymExerciseInput
+		var input GymExerciseInput
 		if err := decode(r, &input); err != nil || input.Name == "" {
 			WriteErr(w, http.StatusBadRequest, "name required")
 			return
@@ -318,7 +318,7 @@ func UpdateGymExercise(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		var input gymExerciseInput
+		var input GymExerciseInput
 		if err := decode(r, &input); err != nil || input.Name == "" {
 			WriteErr(w, http.StatusBadRequest, "name required")
 			return
@@ -452,7 +452,7 @@ func GymPresets(db *connection.DBClient) http.HandlerFunc {
 func CreateGymPreset(db *connection.DBClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		currentUserID := userID(r)
-		var input gymPresetInput
+		var input GymPresetInput
 		if err := decode(r, &input); err != nil || input.Name == "" || input.TrainingTypeID <= 0 {
 			WriteErr(w, http.StatusBadRequest, "name and trainingTypeId required")
 			return
@@ -511,7 +511,7 @@ func UpdateGymPreset(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		var input gymPresetInput
+		var input GymPresetInput
 		if err := decode(r, &input); err != nil || input.Name == "" || input.TrainingTypeID <= 0 {
 			WriteErr(w, http.StatusBadRequest, "name and trainingTypeId required")
 			return

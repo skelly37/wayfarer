@@ -351,8 +351,8 @@ func writeFakeJSON(w http.ResponseWriter, payload any) {
 
 func seedGymTypeAndExercises(t *testing.T, app *testApp, cookie *http.Cookie) (responses.TrainingType, responses.ExerciseName, responses.ExerciseName) {
 	t.Helper()
-	tt := decodeJSON[responses.TrainingType](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/types", map[string]any{"name": "Strength"}, cookie))
-	ex1 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", map[string]any{"name": "Deadlift", "trainingTypeIds": []int64{tt.ID}}, cookie))
-	ex2 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", map[string]any{"name": "Plank", "trainingTypeIds": []int64{tt.ID}}, cookie))
+	tt := decodeJSON[responses.TrainingType](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/types", handlers.GymTypeInput{Name: "Strength"}, cookie))
+	ex1 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", handlers.GymExerciseInput{Name: "Deadlift", TrainingTypeIDs: []int64{tt.ID}}, cookie))
+	ex2 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", handlers.GymExerciseInput{Name: "Plank", TrainingTypeIDs: []int64{tt.ID}}, cookie))
 	return tt, ex1, ex2
 }
