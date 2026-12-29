@@ -24,6 +24,7 @@ import (
 	"wayfarer/connection"
 	"wayfarer/google"
 	"wayfarer/handlers"
+	"wayfarer/responses"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -341,4 +342,17 @@ func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 		}
 	}
 	return nil
+}
+
+func writeFakeJSON(w http.ResponseWriter, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func seedGymTypeAndExercises(t *testing.T, app *testApp, cookie *http.Cookie) (responses.TrainingType, responses.ExerciseName, responses.ExerciseName) {
+	t.Helper()
+	tt := decodeJSON[responses.TrainingType](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/types", map[string]any{"name": "Strength"}, cookie))
+	ex1 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", map[string]any{"name": "Deadlift", "trainingTypeIds": []int64{tt.ID}}, cookie))
+	ex2 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", map[string]any{"name": "Plank", "trainingTypeIds": []int64{tt.ID}}, cookie))
+	return tt, ex1, ex2
 }
