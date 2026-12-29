@@ -349,10 +349,50 @@ func writeFakeJSON(w http.ResponseWriter, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+var utcHeader = [2]string{"X-Timezone", "UTC"}
+
+func mustStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
+	t.Helper()
+	if rec.Code != want {
+		t.Fatalf("expected status %d, got %d (body: %s)", want, rec.Code, rec.Body.String())
+	}
+}
+
+func mustCreateGymType(t *testing.T, app *testApp, cookie *http.Cookie, name string) responses.TrainingType {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/types", handlers.GymTypeInput{Name: name}, cookie)
+	mustStatus(t, rec, http.StatusCreated)
+	return decodeJSON[responses.TrainingType](t, rec)
+}
+
+func mustCreateGymExercise(t *testing.T, app *testApp, cookie *http.Cookie, name string, typeIDs ...int64) responses.ExerciseName {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", handlers.GymExerciseInput{
+		Name:            name,
+		TrainingTypeIDs: typeIDs,
+	}, cookie)
+	mustStatus(t, rec, http.StatusCreated)
+	return decodeJSON[responses.ExerciseName](t, rec)
+}
+
+func mustCreateGymPreset(t *testing.T, app *testApp, cookie *http.Cookie, input handlers.GymPresetInput) responses.TrainingPreset {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/presets", input, cookie)
+	mustStatus(t, rec, http.StatusCreated)
+	return decodeJSON[responses.TrainingPreset](t, rec)
+}
+
+func mustCreateTraining(t *testing.T, app *testApp, cookie *http.Cookie, input handlers.TrainingInput) responses.Training {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodPost, "/api/v1/gymTrainings", input, cookie)
+	mustStatus(t, rec, http.StatusCreated)
+	return decodeJSON[responses.Training](t, rec)
+}
+
 func seedGymTypeAndExercises(t *testing.T, app *testApp, cookie *http.Cookie) (responses.TrainingType, responses.ExerciseName, responses.ExerciseName) {
 	t.Helper()
-	tt := decodeJSON[responses.TrainingType](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/types", handlers.GymTypeInput{Name: "Strength"}, cookie))
-	ex1 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", handlers.GymExerciseInput{Name: "Deadlift", TrainingTypeIDs: []int64{tt.ID}}, cookie))
-	ex2 := decodeJSON[responses.ExerciseName](t, app.doRequest(t, http.MethodPost, "/api/v1/gymDictionaries/exercises", handlers.GymExerciseInput{Name: "Plank", TrainingTypeIDs: []int64{tt.ID}}, cookie))
+	tt := mustCreateGymType(t, app, cookie, "Strength")
+	ex1 := mustCreateGymExercise(t, app, cookie, "Deadlift", tt.ID)
+	ex2 := mustCreateGymExercise(t, app, cookie, "Plank", tt.ID)
 	return tt, ex1, ex2
 }

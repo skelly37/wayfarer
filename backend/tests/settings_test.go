@@ -8,126 +8,79 @@ import (
 	"wayfarer/responses"
 )
 
-func TestSettings_PlainKeyOverwritesInPlaceWithoutHistory(t *testing.T) {
+func putSetting(t *testing.T, app *testApp, cookie *http.Cookie, key, value string, validFrom *string) {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/"+key, handlers.SettingInput{
+		Value:     value,
+		ValidFrom: validFrom,
+	}, cookie, utcHeader)
+	mustStatus(t, rec, http.StatusNoContent)
+}
+
+func getSettings(t *testing.T, app *testApp, cookie *http.Cookie) []responses.SettingRow {
+	t.Helper()
+	rec := app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie)
+	mustStatus(t, rec, http.StatusOK)
+	return decodeJSON[responses.SettingsResponse](t, rec).Items
+}
+
+func TestSettings_PlainKeyOverwritesInPlaceAndIsolatesUsers(t *testing.T) {
 	t.Parallel()
 	app := newTestApp(t, nil)
-	_, cookie := createUser(t, "Settings Plain")
-
-	rec1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "light"}, cookie)
-	if rec1.Code != http.StatusNoContent {
-		t.Fatalf("PUT theme light expected 204, got %d (%s)", rec1.Code, rec1.Body.String())
-	}
-
-	rec2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "dark"}, cookie)
-	if rec2.Code != http.StatusNoContent {
-		t.Fatalf("PUT theme dark expected 204, got %d (%s)", rec2.Code, rec2.Body.String())
-	}
-
-	getRec := app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie)
-	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET settings expected 200, got %d (%s)", getRec.Code, getRec.Body.String())
-	}
-	res := decodeJSON[responses.SettingsResponse](t, getRec)
-	if len(res.Items) != 1 {
-		t.Fatalf("expected exactly 1 overwritten theme row, got %+v", res.Items)
-	}
-	if res.Items[0].Key != "theme" || res.Items[0].Value != "dark" || res.Items[0].ExpiresAt != nil {
-		t.Fatalf("unexpected setting row: %+v", res.Items[0])
-	}
-
-	// User isolation: User B does not see User A's settings and updating User B does not affect User A.
+	_, cookieA := createUser(t, "Settings Plain A")
 	_, cookieB := createUser(t, "Settings Plain B")
-	resB := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookieB))
-	if len(resB.Items) != 0 {
-		t.Fatalf("user B should not see user A's settings, got %+v", resB.Items)
+
+	putSetting(t, app, cookieA, "theme", "light", nil)
+	putSetting(t, app, cookieA, "theme", "dark", nil)
+
+	items := getSettings(t, app, cookieA)
+	if len(items) != 1 || items[0].Key != "theme" || items[0].Value != "dark" || items[0].ExpiresAt != nil {
+		t.Fatalf("expected single overwritten theme row, got %+v", items)
 	}
-	if rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/theme", handlers.SettingInput{Value: "solarized"}, cookieB); rec.Code != http.StatusNoContent {
-		t.Fatalf("user B PUT theme expected 204, got %d (%s)", rec.Code, rec.Body.String())
+
+	if itemsB := getSettings(t, app, cookieB); len(itemsB) != 0 {
+		t.Fatalf("user B should not see user A's settings, got %+v", itemsB)
 	}
-	resAAfter := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
-	if len(resAAfter.Items) != 1 || resAAfter.Items[0].Value != "dark" {
-		t.Fatalf("expected user A's theme to remain 'dark', got %+v", resAAfter.Items)
+	putSetting(t, app, cookieB, "theme", "solarized", nil)
+	if itemsAAfter := getSettings(t, app, cookieA); len(itemsAAfter) != 1 || itemsAAfter[0].Value != "dark" {
+		t.Fatalf("expected user A's theme to remain 'dark', got %+v", itemsAAfter)
 	}
 }
 
-func TestSettings_GoalKeyTracksHistoryClosesPreviousAndMergesSameValue(t *testing.T) {
+func TestSettings_GoalKeyClosesPreviousAndMergesSameValue(t *testing.T) {
 	t.Parallel()
 	app := newTestApp(t, nil)
 	_, cookie := createUser(t, "Settings Goal")
-	tz := [2]string{"X-Timezone", "UTC"}
 
-	// Initial goal
-	r1 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
-		Value:     "8000",
-		ValidFrom: new("2025-01-01"),
-	}, cookie, tz)
-	if r1.Code != http.StatusNoContent {
-		t.Fatalf("step 1 expected 204, got %d (%s)", r1.Code, r1.Body.String())
-	}
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2025-01-01"))
+	putSetting(t, app, cookie, "goal_steps", "10000", new("2025-02-01"))
 
-	// Change goal from 2025-02-01 -> closes previous row at 2025-02-01
-	r2 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
-		Value:     "10000",
-		ValidFrom: new("2025-02-01"),
-	}, cookie, tz)
-	if r2.Code != http.StatusNoContent {
-		t.Fatalf("step 2 expected 204, got %d (%s)", r2.Code, r2.Body.String())
-	}
-
-	getRec := app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie)
-	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET settings expected 200, got %d", getRec.Code)
-	}
-	res := decodeJSON[responses.SettingsResponse](t, getRec)
-	if len(res.Items) != 2 {
-		t.Fatalf("expected 2 history rows, got %+v", res.Items)
-	}
-	// Ordered by key, valid_from DESC
-	if res.Items[0].Value != "10000" || res.Items[0].ValidFrom != "2025-02-01" || res.Items[0].ExpiresAt != nil {
-		t.Fatalf("unexpected newest goal row: %+v", res.Items[0])
-	}
-	if res.Items[1].Value != "8000" || res.Items[1].ValidFrom != "2025-01-01" || res.Items[1].ExpiresAt == nil || *res.Items[1].ExpiresAt != "2025-02-01" {
-		t.Fatalf("unexpected closed goal row: %+v", res.Items[1])
+	items := getSettings(t, app, cookie)
+	if len(items) != 2 ||
+		items[0].Value != "10000" || items[0].ValidFrom != "2025-02-01" || items[0].ExpiresAt != nil ||
+		items[1].Value != "8000" || items[1].ValidFrom != "2025-01-01" || items[1].ExpiresAt == nil || *items[1].ExpiresAt != "2025-02-01" {
+		t.Fatalf("unexpected goal history rows: %+v", items)
 	}
 
 	// Setting 2025-02-01 back to 8000 merges with the previous row and reopens it.
-	r3 := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
-		Value:     "8000",
-		ValidFrom: new("2025-02-01"),
-	}, cookie, tz)
-	if r3.Code != http.StatusNoContent {
-		t.Fatalf("step 3 merge expected 204, got %d (%s)", r3.Code, r3.Body.String())
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2025-02-01"))
+	merged := getSettings(t, app, cookie)
+	if len(merged) != 1 || merged[0].Value != "8000" || merged[0].ValidFrom != "2025-01-01" || merged[0].ExpiresAt != nil {
+		t.Fatalf("unexpected merged row: %+v", merged)
 	}
+}
 
-	getMerged := app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie)
-	merged := decodeJSON[responses.SettingsResponse](t, getMerged)
-	if len(merged.Items) != 1 {
-		t.Fatalf("expected 1 merged goal row, got %+v", merged.Items)
-	}
-	if merged.Items[0].Value != "8000" || merged.Items[0].ValidFrom != "2025-01-01" || merged.Items[0].ExpiresAt != nil {
-		t.Fatalf("unexpected merged row: %+v", merged.Items[0])
-	}
+func TestSettings_GoalKeyDefaultsValidFromToToday(t *testing.T) {
+	t.Parallel()
+	app := newTestApp(t, nil)
+	_, cookie := createUser(t, "Settings Goal Default Date")
 
-	// Omitting validFrom on a goal_* key defaults validFrom to today in user's timezone.
 	todayUTC := time.Now().UTC().Format(time.DateOnly)
-	rDefault := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_distance", handlers.SettingInput{
-		Value: "5000",
-	}, cookie, tz)
-	if rDefault.Code != http.StatusNoContent {
-		t.Fatalf("goal_distance without validFrom expected 204, got %d (%s)", rDefault.Code, rDefault.Body.String())
-	}
-	afterDefault := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
-	var found bool
-	for _, row := range afterDefault.Items {
-		if row.Key == "goal_distance" {
-			found = true
-			if row.Value != "5000" || row.ValidFrom != todayUTC || row.ExpiresAt != nil {
-				t.Fatalf("unexpected default-date goal_distance row: %+v (want validFrom=%s)", row, todayUTC)
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("expected goal_distance row to be saved, got %+v", afterDefault.Items)
+	putSetting(t, app, cookie, "goal_distance", "5000", nil)
+
+	items := getSettings(t, app, cookie)
+	if len(items) != 1 || items[0].Key != "goal_distance" || items[0].Value != "5000" || items[0].ValidFrom != todayUTC || items[0].ExpiresAt != nil {
+		t.Fatalf("unexpected default-date goal_distance row: %+v (want validFrom=%s)", items, todayUTC)
 	}
 }
 
@@ -135,68 +88,36 @@ func TestSettings_GoalKeyPreservesContiguousHistoryAcrossValueChanges(t *testing
 	t.Parallel()
 	app := newTestApp(t, nil)
 	_, cookie := createUser(t, "Settings History Continuity")
-	tz := [2]string{"X-Timezone", "UTC"}
 
-	changes := []struct {
-		value     string
-		validFrom string
-	}{
-		{"8000", "2025-01-01"},
-		{"10000", "2025-06-02"},
-		{"8000", "2026-01-01"},
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2025-01-01"))
+	putSetting(t, app, cookie, "goal_steps", "10000", new("2025-06-02"))
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2026-01-01"))
+
+	items := getSettings(t, app, cookie)
+	if len(items) != 3 {
+		t.Fatalf("expected 3 history rows (returning to 8000 must not merge across 10000), got %+v", items)
+	}
+	if items[0].Value != "8000" || items[0].ValidFrom != "2026-01-01" || items[0].ExpiresAt != nil ||
+		items[1].Value != "10000" || items[1].ValidFrom != "2025-06-02" || items[1].ExpiresAt == nil || *items[1].ExpiresAt != "2026-01-01" ||
+		items[2].Value != "8000" || items[2].ValidFrom != "2025-01-01" || items[2].ExpiresAt == nil || *items[2].ExpiresAt != "2025-06-02" {
+		t.Fatalf("unexpected history rows: %+v", items)
 	}
 
-	for _, ch := range changes {
-		rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
-			Value:     ch.value,
-			ValidFrom: new(ch.validFrom),
-		}, cookie, tz)
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("PUT goal_steps=%s from %s expected 204, got %d (%s)", ch.value, ch.validFrom, rec.Code, rec.Body.String())
+	// Verify strict contiguity and single-row lookup on every boundary date.
+	for i := 0; i < len(items)-1; i++ {
+		if items[i+1].ExpiresAt == nil || *items[i+1].ExpiresAt != items[i].ValidFrom {
+			t.Fatalf("history discontinuity between %+v and %+v", items[i+1], items[i])
 		}
 	}
-
-	getRec := app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie)
-	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET settings expected 200, got %d (%s)", getRec.Code, getRec.Body.String())
-	}
-	res := decodeJSON[responses.SettingsResponse](t, getRec)
-	if len(res.Items) != 3 {
-		t.Fatalf("expected 3 history rows (returning to 8000 must not merge across 10000), got %+v", res.Items)
-	}
-
-	// Ordered by key, valid_from DESC; intervals are half-open [validFrom, expiresAt).
-	if res.Items[0].Value != "8000" || res.Items[0].ValidFrom != "2026-01-01" || res.Items[0].ExpiresAt != nil {
-		t.Fatalf("unexpected newest row: %+v", res.Items[0])
-	}
-	if res.Items[1].Value != "10000" || res.Items[1].ValidFrom != "2025-06-02" || res.Items[1].ExpiresAt == nil || *res.Items[1].ExpiresAt != "2026-01-01" {
-		t.Fatalf("unexpected middle row: %+v", res.Items[1])
-	}
-	if res.Items[2].Value != "8000" || res.Items[2].ValidFrom != "2025-01-01" || res.Items[2].ExpiresAt == nil || *res.Items[2].ExpiresAt != "2025-06-02" {
-		t.Fatalf("unexpected oldest row: %+v", res.Items[2])
-	}
-
-	// Verify strict contiguity with no gaps or overlaps.
-	for i := 0; i < len(res.Items)-1; i++ {
-		if res.Items[i+1].ExpiresAt == nil || *res.Items[i+1].ExpiresAt != res.Items[i].ValidFrom {
-			t.Fatalf("history discontinuity between %+v and %+v", res.Items[i+1], res.Items[i])
-		}
-	}
-
-	// Verify half-open [validFrom, expiresAt) lookup matches exactly one row on every boundary date.
-	boundaryChecks := []struct {
-		day  string
-		want string
-	}{
+	for _, bc := range []struct{ day, want string }{
 		{"2025-01-01", "8000"},
 		{"2025-06-01", "8000"},
 		{"2025-06-02", "10000"},
 		{"2025-12-31", "10000"},
 		{"2026-01-01", "8000"},
-	}
-	for _, bc := range boundaryChecks {
+	} {
 		var matches []string
-		for _, row := range res.Items {
+		for _, row := range items {
 			if row.ValidFrom <= bc.day && (row.ExpiresAt == nil || *row.ExpiresAt > bc.day) {
 				matches = append(matches, row.Value)
 			}
@@ -205,24 +126,23 @@ func TestSettings_GoalKeyPreservesContiguousHistoryAcrossValueChanges(t *testing
 			t.Fatalf("day %s expected single match %q, got %v", bc.day, bc.want, matches)
 		}
 	}
+}
 
-	// Overwriting in the middle of history drops all rows >= 2025-04-01 and closes the earlier row at 2025-04-01.
-	midRec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
-		Value:     "9000",
-		ValidFrom: new("2025-04-01"),
-	}, cookie, tz)
-	if midRec.Code != http.StatusNoContent {
-		t.Fatalf("mid-history PUT expected 204, got %d (%s)", midRec.Code, midRec.Body.String())
-	}
-	afterMid := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
-	if len(afterMid.Items) != 2 {
-		t.Fatalf("expected 2 rows after mid-history overwrite, got %+v", afterMid.Items)
-	}
-	if afterMid.Items[0].Value != "9000" || afterMid.Items[0].ValidFrom != "2025-04-01" || afterMid.Items[0].ExpiresAt != nil {
-		t.Fatalf("unexpected new active row after mid-history overwrite: %+v", afterMid.Items[0])
-	}
-	if afterMid.Items[1].Value != "8000" || afterMid.Items[1].ValidFrom != "2025-01-01" || afterMid.Items[1].ExpiresAt == nil || *afterMid.Items[1].ExpiresAt != "2025-04-01" {
-		t.Fatalf("unexpected closed older row after mid-history overwrite: %+v", afterMid.Items[1])
+func TestSettings_GoalKeyMidHistoryOverwriteDropsLaterRows(t *testing.T) {
+	t.Parallel()
+	app := newTestApp(t, nil)
+	_, cookie := createUser(t, "Settings History Mid Overwrite")
+
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2025-01-01"))
+	putSetting(t, app, cookie, "goal_steps", "10000", new("2025-06-02"))
+	putSetting(t, app, cookie, "goal_steps", "8000", new("2026-01-01"))
+	putSetting(t, app, cookie, "goal_steps", "9000", new("2025-04-01"))
+
+	items := getSettings(t, app, cookie)
+	if len(items) != 2 ||
+		items[0].Value != "9000" || items[0].ValidFrom != "2025-04-01" || items[0].ExpiresAt != nil ||
+		items[1].Value != "8000" || items[1].ValidFrom != "2025-01-01" || items[1].ExpiresAt == nil || *items[1].ExpiresAt != "2025-04-01" {
+		t.Fatalf("unexpected history after mid-history overwrite: %+v", items)
 	}
 }
 
@@ -230,7 +150,6 @@ func TestSettings_RejectsMalformedBodyInvalidDateAndFutureValidFrom(t *testing.T
 	t.Parallel()
 	app := newTestApp(t, nil)
 	_, cookie := createUser(t, "Settings Bad")
-	tz := [2]string{"X-Timezone", "UTC"}
 	futureDate := time.Now().UTC().AddDate(0, 0, 2).Format(time.DateOnly)
 
 	cases := []struct {
@@ -244,10 +163,7 @@ func TestSettings_RejectsMalformedBodyInvalidDateAndFutureValidFrom(t *testing.T
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", tc.body, cookie, tz)
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("expected 400, got %d (%s)", rec.Code, rec.Body.String())
-			}
+			mustStatus(t, app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", tc.body, cookie, utcHeader), http.StatusBadRequest)
 		})
 	}
 }
