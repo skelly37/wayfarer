@@ -69,13 +69,13 @@ Disclaimer: history will not be kept, finished items will be removed
   - Add a view to combine multiple mapped activities on one leaflet. So the user can generate e.g. "All my trips in Tatry"
   - Add polish translation
 - General
-  - Add tests
-  - Use the tests to prepare a demo without my personal data
+  - Add formatters, linters and code styling
+  - Add frontend tests
+  - Calculate weekly cardio & daily readiness like the official mobile app (?)
+  - Use the tests to prepare a demo setup without my personal data
   - Actually host it 24/7
   - Get Google-approved with my app
-  - Calculate weekly cardio & daily readiness like the official mobile app (?)
   - Sleep restlessness (?)
-  - Add formatters, linters and code styling
 
 ## License
 This project is released under the [MIT License](LICENSE)

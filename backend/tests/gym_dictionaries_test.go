@@ -182,6 +182,23 @@ func TestGymExercises_CrudTypeFilterDuplicateAndInUseConflict(t *testing.T) {
 		t.Fatalf("expected only Bench Press for type1, got %+v", filtered.Items)
 	}
 
+	// Update happy path: rename squat and assign both types
+	updOkRec := app.doRequest(t, http.MethodPut, fmt.Sprintf("/api/v1/gymDictionaries/exercises/%d", squat.ID), handlers.GymExerciseInput{
+		Name:            "Back Squat",
+		TrainingTypeIDs: []int64{type1.ID, type2.ID},
+	}, cookie)
+	if updOkRec.Code != http.StatusOK {
+		t.Fatalf("update exercise expected 200, got %d (%s)", updOkRec.Code, updOkRec.Body.String())
+	}
+	updOk := decodeJSON[responses.ExerciseName](t, updOkRec)
+	if updOk.Name != "Back Squat" || len(updOk.TrainingTypeIDs) != 2 {
+		t.Fatalf("unexpected updated exercise: %+v", updOk)
+	}
+	filteredAfterUpd := decodeJSON[responses.GymExercisesResponse](t, app.doRequest(t, http.MethodGet, fmt.Sprintf("/api/v1/gymDictionaries/exercises?type=%d", type1.ID), nil, cookie))
+	if len(filteredAfterUpd.Items) != 2 {
+		t.Fatalf("expected 2 exercises assigned to type1 after update, got %+v", filteredAfterUpd.Items)
+	}
+
 	// Update duplicate name -> 409
 	updDup := app.doRequest(t, http.MethodPut, fmt.Sprintf("/api/v1/gymDictionaries/exercises/%d", squat.ID), handlers.GymExerciseInput{
 		Name:            "Bench Press",
@@ -192,6 +209,9 @@ func TestGymExercises_CrudTypeFilterDuplicateAndInUseConflict(t *testing.T) {
 	}
 
 	// Non-existent ID -> 404
+	if rec := app.doRequest(t, http.MethodPut, "/api/v1/gymDictionaries/exercises/999999", handlers.GymExerciseInput{Name: "Ghost"}, cookie); rec.Code != http.StatusNotFound {
+		t.Fatalf("update missing exercise expected 404, got %d", rec.Code)
+	}
 	if rec := app.doRequest(t, http.MethodDelete, "/api/v1/gymDictionaries/exercises/999999", nil, cookie); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete missing exercise expected 404, got %d", rec.Code)
 	}

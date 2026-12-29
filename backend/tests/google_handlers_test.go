@@ -130,6 +130,12 @@ func TestDailySummary_AggregatesSleepHeartRateVitalsStatsAndExercises(t *testing
 						"endTime":   "2025-05-10T08:05:00Z",
 						"heartRate": map[string]any{"beatsPerMinuteAvg": 65, "beatsPerMinuteMin": 55, "beatsPerMinuteMax": 72},
 					},
+					{
+						// Previous evening inside sleep window: included in readings, excluded from day min/max.
+						"startTime": "2025-05-09T23:30:00Z",
+						"endTime":   "2025-05-09T23:35:00Z",
+						"heartRate": map[string]any{"beatsPerMinuteAvg": 45, "beatsPerMinuteMin": 42, "beatsPerMinuteMax": 48},
+					},
 				},
 			})
 		case "/dataTypes/daily-respiratory-rate/dataPoints":
@@ -181,7 +187,7 @@ func TestDailySummary_AggregatesSleepHeartRateVitalsStatsAndExercises(t *testing
 	if !summary.Sleep.IsMainSleep || len(summary.Sleep.Stages) != 1 {
 		t.Fatalf("unexpected sleep: %+v", summary.Sleep)
 	}
-	if summary.HeartRate.Min != 55 || summary.HeartRate.Max != 120 || len(summary.HeartRate.Readings) != 2 || summary.HeartRate.Readings[0].Start != "2025-05-10T08:00:00Z" {
+	if summary.HeartRate.Min != 55 || summary.HeartRate.Max != 120 || len(summary.HeartRate.Readings) != 3 || summary.HeartRate.Readings[0].Start != "2025-05-09T23:30:00Z" {
 		t.Fatalf("unexpected heartRate: %+v", summary.HeartRate)
 	}
 	if summary.DailyVitals.RestingHeartRate != 53 || summary.DailyVitals.BreathsPerMinute != 14.5 || summary.DailyVitals.HeartRateVariability != 58.2 || summary.DailyVitals.AverageSaturation != 97.5 {
@@ -463,6 +469,23 @@ func TestActivitiesAndActivityDetail_MergesGoogleExercisesWithManualAndPairedTra
 		case "/dataTypes/exercise/dataPoints/gps-run:exportExerciseTcx":
 			w.Header().Set("Content-Type", "application/xml")
 			_, _ = w.Write([]byte(sampleTcxXML))
+		case "/dataTypes/exercise/dataPoints/gps-no-hr":
+			writeFakeJSON(w, map[string]any{
+				"name":       "users/me/dataTypes/exercise/dataPoints/gps-no-hr",
+				"dataSource": map[string]any{"device": map[string]any{"displayName": "Pixel Watch"}},
+				"exercise": map[string]any{
+					"displayName":      "Hike No HR",
+					"exerciseType":     "HIKING",
+					"interval":         map[string]any{"startTime": "2025-05-10T11:00:00Z", "endTime": "2025-05-10T11:30:00Z"},
+					"exerciseMetadata": map[string]any{"hasGps": true},
+				},
+			})
+		case "/dataTypes/exercise/dataPoints/gps-no-hr:exportExerciseTcx":
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase><Activities><Activity Sport="Hiking"><Lap><Track>
+<Trackpoint><Time>2025-05-10T11:00:00Z</Time><Position><LatitudeDegrees>52.23</LatitudeDegrees><LongitudeDegrees>21.01</LongitudeDegrees></Position><AltitudeMeters>100</AltitudeMeters></Trackpoint>
+</Track></Lap></Activity></Activities></TrainingCenterDatabase>`))
 		case "/dataTypes/exercise/dataPoints/paired-gym":
 			writeFakeJSON(w, map[string]any{
 				"name":       "users/me/dataTypes/exercise/dataPoints/paired-gym",
@@ -568,6 +591,19 @@ func TestActivitiesAndActivityDetail_MergesGoogleExercisesWithManualAndPairedTra
 		t.Fatalf("unexpected GPS activity detail: track=%d hr=%+v", len(gpsDet.Track), gpsDet.HeartRate)
 	}
 
+	// Detail: GPS activity without HR in TCX falls back to heart-rate rollups
+	gpsNoHrDet := decodeJSON[responses.ActivityDetail](t, app.doRequest(t, http.MethodGet, "/api/v1/activities/gps-no-hr", nil, cookie, tz))
+	if len(gpsNoHrDet.Track) != 1 || len(gpsNoHrDet.HeartRate.Readings) != 1 || gpsNoHrDet.HeartRate.Min != 98 || gpsNoHrDet.HeartRate.Max != 128 {
+		t.Fatalf("unexpected GPS fallback HR detail: track=%d hr=%+v", len(gpsNoHrDet.Track), gpsNoHrDet.HeartRate)
+	}
+
+	// User isolation on GET /activities list: User B sees only the 3 Google exercises (none paired or manual from User A).
+	_, cookieB := createUser(t, "Activities User B")
+	listB := decodeJSON[responses.ActivitiesResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/activities?from=2025-05-10&to=2025-05-10", nil, cookieB, tz))
+	if len(listB.Items) != 3 || listB.Items[0].ID != "paired-gym" || listB.Items[0].Kind != "activity" || listB.Items[0].TrainingID != nil {
+		t.Fatalf("expected user B to see only unpaired Google exercises, got %+v", listB.Items)
+	}
+
 	// Detail: paired non-GPS activity fetches HR rollups and joins training name
 	pairedDet := decodeJSON[responses.ActivityDetail](t, app.doRequest(t, http.MethodGet, "/api/v1/activities/paired-gym", nil, cookie, tz))
 	if pairedDet.Training == nil || pairedDet.Name != "Strength · Weights" || pairedDet.HeartRate.Min != 98 || pairedDet.HeartRate.Max != 128 {
@@ -588,6 +624,12 @@ func TestActivityTcxAndTrack_ServesXmlJsonDownloadsAndRejectsManualIDs(t *testin
 
 	_, cookie := createUser(t, "TCX User")
 
+	// TCX inline (no download=true -> no Content-Disposition)
+	tcxInlineRec := app.doRequest(t, http.MethodGet, "/api/v1/activities/run-42/tcx", nil, cookie)
+	if tcxInlineRec.Code != http.StatusOK || tcxInlineRec.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("inline GET /tcx expected 200 without Content-Disposition, got code=%d cd=%q", tcxInlineRec.Code, tcxInlineRec.Header().Get("Content-Disposition"))
+	}
+
 	// TCX raw download
 	tcxRec := app.doRequest(t, http.MethodGet, "/api/v1/activities/run-42/tcx?download=true", nil, cookie)
 	if tcxRec.Code != http.StatusOK {
@@ -598,6 +640,12 @@ func TestActivityTcxAndTrack_ServesXmlJsonDownloadsAndRejectsManualIDs(t *testin
 	}
 	if cd := tcxRec.Header().Get("Content-Disposition"); cd != `attachment; filename="activity-run-42.tcx"` {
 		t.Fatalf("unexpected TCX Content-Disposition: %q", cd)
+	}
+
+	// Track inline (no download=true -> no Content-Disposition)
+	trackInlineRec := app.doRequest(t, http.MethodGet, "/api/v1/activities/run-42/track", nil, cookie)
+	if trackInlineRec.Code != http.StatusOK || trackInlineRec.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("inline GET /track expected 200 without Content-Disposition, got code=%d cd=%q", trackInlineRec.Code, trackInlineRec.Header().Get("Content-Disposition"))
 	}
 
 	// Track JSON download

@@ -107,6 +107,28 @@ func TestSettings_GoalKeyTracksHistoryClosesPreviousAndMergesSameValue(t *testin
 	if merged.Items[0].Value != "8000" || merged.Items[0].ValidFrom != "2025-01-01" || merged.Items[0].ExpiresAt != nil {
 		t.Fatalf("unexpected merged row: %+v", merged.Items[0])
 	}
+
+	// Omitting validFrom on a goal_* key defaults validFrom to today in user's timezone.
+	todayUTC := time.Now().UTC().Format(time.DateOnly)
+	rDefault := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_distance", handlers.SettingInput{
+		Value: "5000",
+	}, cookie, tz)
+	if rDefault.Code != http.StatusNoContent {
+		t.Fatalf("goal_distance without validFrom expected 204, got %d (%s)", rDefault.Code, rDefault.Body.String())
+	}
+	afterDefault := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
+	var found bool
+	for _, row := range afterDefault.Items {
+		if row.Key == "goal_distance" {
+			found = true
+			if row.Value != "5000" || row.ValidFrom != todayUTC || row.ExpiresAt != nil {
+				t.Fatalf("unexpected default-date goal_distance row: %+v (want validFrom=%s)", row, todayUTC)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected goal_distance row to be saved, got %+v", afterDefault.Items)
+	}
 }
 
 func TestSettings_GoalKeyPreservesContiguousHistoryAcrossValueChanges(t *testing.T) {
@@ -182,6 +204,25 @@ func TestSettings_GoalKeyPreservesContiguousHistoryAcrossValueChanges(t *testing
 		if len(matches) != 1 || matches[0] != bc.want {
 			t.Fatalf("day %s expected single match %q, got %v", bc.day, bc.want, matches)
 		}
+	}
+
+	// Overwriting in the middle of history drops all rows >= 2025-04-01 and closes the earlier row at 2025-04-01.
+	midRec := app.doRequest(t, http.MethodPut, "/api/v1/settings/goal_steps", handlers.SettingInput{
+		Value:     "9000",
+		ValidFrom: new("2025-04-01"),
+	}, cookie, tz)
+	if midRec.Code != http.StatusNoContent {
+		t.Fatalf("mid-history PUT expected 204, got %d (%s)", midRec.Code, midRec.Body.String())
+	}
+	afterMid := decodeJSON[responses.SettingsResponse](t, app.doRequest(t, http.MethodGet, "/api/v1/settings", nil, cookie))
+	if len(afterMid.Items) != 2 {
+		t.Fatalf("expected 2 rows after mid-history overwrite, got %+v", afterMid.Items)
+	}
+	if afterMid.Items[0].Value != "9000" || afterMid.Items[0].ValidFrom != "2025-04-01" || afterMid.Items[0].ExpiresAt != nil {
+		t.Fatalf("unexpected new active row after mid-history overwrite: %+v", afterMid.Items[0])
+	}
+	if afterMid.Items[1].Value != "8000" || afterMid.Items[1].ValidFrom != "2025-01-01" || afterMid.Items[1].ExpiresAt == nil || *afterMid.Items[1].ExpiresAt != "2025-04-01" {
+		t.Fatalf("unexpected closed older row after mid-history overwrite: %+v", afterMid.Items[1])
 	}
 }
 
