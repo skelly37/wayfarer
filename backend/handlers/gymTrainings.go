@@ -36,10 +36,15 @@ func validateTrainingInput(input TrainingInput) error {
 	if input.TrainingTypeID < 1 {
 		return errors.New("trainingTypeId required")
 	}
+	seenSeqOrders := make(map[int]bool, len(input.Exercises))
 	for idx, exercise := range input.Exercises {
 		if exercise.SequenceOrder < 1 {
 			return fmt.Errorf("exercise %d: sequenceOrder must be >= 1", idx+1)
 		}
+		if seenSeqOrders[exercise.SequenceOrder] {
+			return errors.New("duplicate sequenceOrder")
+		}
+		seenSeqOrders[exercise.SequenceOrder] = true
 		if exercise.ExerciseNameID < 1 {
 			return fmt.Errorf("exercise %d: exerciseNameId required", idx+1)
 		}
@@ -108,8 +113,8 @@ func loadTraining(ctx context.Context, db *connection.DBClient, currentUserID, t
 }
 
 func upsertExercises(ctx context.Context, tx pgx.Tx, currentUserID, trainingID int64, input TrainingInput) error {
-	for idx, exercise := range input.Exercises {
-		seqOrder := idx + 1
+	for _, exercise := range input.Exercises {
+		seqOrder := exercise.SequenceOrder
 		var prevExerciseID *int64
 		if exercise.PreviousExerciseID != nil && *exercise.PreviousExerciseID > 0 {
 			var validPrevID int64
@@ -153,20 +158,22 @@ func upsertExercises(ctx context.Context, tx pgx.Tx, currentUserID, trainingID i
 	return nil
 }
 
+type TrainingExerciseInput struct {
+	SequenceOrder      int                `json:"sequenceOrder"`
+	SupersetGroup      *int               `json:"supersetGroup"`
+	ExerciseNameID     int64              `json:"exerciseNameId"`
+	PreviousExerciseID *int64             `json:"previousExerciseId"`
+	Actual             responses.SetValue `json:"actual"`
+	SuggestedAfter     responses.SetValue `json:"suggestedAfter"`
+	Notes              *string            `json:"notes"`
+}
+
 type TrainingInput struct {
-	TrainingTypeID   int64   `json:"trainingTypeId"`
-	StartedAt        string  `json:"startedAt"`
-	GoogleActivityID *string `json:"googleActivityId"`
-	Notes            *string `json:"notes"`
-	Exercises        []struct {
-		SequenceOrder      int                `json:"sequenceOrder"`
-		SupersetGroup      *int               `json:"supersetGroup"`
-		ExerciseNameID     int64              `json:"exerciseNameId"`
-		PreviousExerciseID *int64             `json:"previousExerciseId"`
-		Actual             responses.SetValue `json:"actual"`
-		SuggestedAfter     responses.SetValue `json:"suggestedAfter"`
-		Notes              *string            `json:"notes"`
-	} `json:"exercises"`
+	TrainingTypeID   int64                   `json:"trainingTypeId"`
+	StartedAt        string                  `json:"startedAt"`
+	GoogleActivityID *string                 `json:"googleActivityId"`
+	Notes            *string                 `json:"notes"`
+	Exercises        []TrainingExerciseInput `json:"exercises"`
 }
 
 // GET /api/v1/gymTrainings?type=&exercise=&from=&to=
@@ -194,11 +201,21 @@ func Trainings(db *connection.DBClient) http.HandlerFunc {
 			args = append(args, *end)
 			query += fmt.Sprintf(" AND t.started_at < $%d", len(args))
 		}
-		if typeID := optInt(r, "type"); typeID != nil {
+		typeID, err := optInt(r, "type")
+		if err != nil {
+			WriteErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if typeID != nil {
 			args = append(args, *typeID)
 			query += fmt.Sprintf(" AND t.training_type_id = $%d", len(args))
 		}
-		if exerciseID := optInt(r, "exercise"); exerciseID != nil {
+		exerciseID, err := optInt(r, "exercise")
+		if err != nil {
+			WriteErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if exerciseID != nil {
 			args = append(args, *exerciseID)
 			query += fmt.Sprintf(" AND EXISTS (SELECT 1 FROM training_exercises WHERE training_id = t.id AND exercise_name_id = $%d)", len(args))
 		}
@@ -238,7 +255,11 @@ func Trainings(db *connection.DBClient) http.HandlerFunc {
 func TrainingProgression(db *connection.DBClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		currentUserID := userID(r)
-		exerciseID := optInt(r, "exercise")
+		exerciseID, err := optInt(r, "exercise")
+		if err != nil {
+			WriteErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if exerciseID == nil {
 			WriteErr(w, http.StatusBadRequest, "exercise required")
 			return
@@ -297,6 +318,10 @@ func TrainingProgression(db *connection.DBClient) http.HandlerFunc {
 			}
 			points = append(points, point)
 		}
+		if err := rows.Err(); err != nil {
+			WriteErr(w, http.StatusInternalServerError, "read failed")
+			return
+		}
 		writeJSON(w, http.StatusOK, responses.ProgressionResponse{Points: points})
 	}
 }
@@ -305,13 +330,24 @@ func TrainingProgression(db *connection.DBClient) http.HandlerFunc {
 func TrainingSuggestions(db *connection.DBClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		currentUserID := userID(r)
-		typeID := optInt(r, "type")
-		excludeTrainingID := optInt(r, "exclude")
+		typeID, err := optInt(r, "type")
+		if err != nil {
+			WriteErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		excludeTrainingID, err := optInt(r, "exclude")
+		if err != nil {
+			WriteErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		var before *time.Time
 		if rawBefore := r.URL.Query().Get("before"); rawBefore != "" {
-			if parsed, err := time.Parse(time.RFC3339, rawBefore); err == nil {
-				before = &parsed
+			parsed, err := time.Parse(time.RFC3339, rawBefore)
+			if err != nil {
+				WriteErr(w, http.StatusBadRequest, "invalid before")
+				return
 			}
+			before = &parsed
 		}
 
 		template := []responses.TemplateExercise{}
@@ -326,20 +362,32 @@ func TrainingSuggestions(db *connection.DBClient) http.HandlerFunc {
 				 ORDER BY started_at DESC, id DESC
 				 LIMIT 1`,
 				currentUserID, *typeID, excludeTrainingID, before).Scan(&prevTrainingID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				WriteErr(w, http.StatusInternalServerError, "query failed")
+				return
+			}
 			if err == nil {
 				templateRows, err := db.Pool.Query(r.Context(),
 					`SELECT exercise_name_id, superset_group
 					 FROM training_exercises
 					 WHERE training_id = $1
 					 ORDER BY seq_order`, prevTrainingID)
-				if err == nil {
-					defer templateRows.Close()
-					for templateRows.Next() {
-						var templateExercise responses.TemplateExercise
-						if err := templateRows.Scan(&templateExercise.ExerciseNameID, &templateExercise.SupersetGroup); err == nil {
-							template = append(template, templateExercise)
-						}
+				if err != nil {
+					WriteErr(w, http.StatusInternalServerError, "query failed")
+					return
+				}
+				defer templateRows.Close()
+				for templateRows.Next() {
+					var templateExercise responses.TemplateExercise
+					if err := templateRows.Scan(&templateExercise.ExerciseNameID, &templateExercise.SupersetGroup); err != nil {
+						WriteErr(w, http.StatusInternalServerError, "scan failed")
+						return
 					}
+					template = append(template, templateExercise)
+				}
+				if err := templateRows.Err(); err != nil {
+					WriteErr(w, http.StatusInternalServerError, "read failed")
+					return
 				}
 			}
 		}
@@ -366,12 +414,17 @@ func TrainingSuggestions(db *connection.DBClient) http.HandlerFunc {
 			var exerciseID, prevExerciseID int64
 			var suggestedSet responses.SetValue
 			if err := rows.Scan(&exerciseID, &prevExerciseID, &suggestedSet.Series, &suggestedSet.Reps, &suggestedSet.Seconds, &suggestedSet.Weight); err != nil {
-				continue
+				WriteErr(w, http.StatusInternalServerError, "scan failed")
+				return
 			}
 			byExercise[strconv.FormatInt(exerciseID, 10)] = responses.ExerciseSuggestion{
 				PreviousExerciseID: prevExerciseID,
 				Suggested:          suggestedSet,
 			}
+		}
+		if err := rows.Err(); err != nil {
+			WriteErr(w, http.StatusInternalServerError, "read failed")
+			return
 		}
 
 		writeJSON(w, http.StatusOK, responses.TrainingSuggestionsResponse{
@@ -431,7 +484,11 @@ func CreateTraining(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusInternalServerError, "commit failed")
 			return
 		}
-		training, _ := loadTraining(r.Context(), db, currentUserID, trainingID)
+		training, err := loadTraining(r.Context(), db, currentUserID, trainingID)
+		if err != nil {
+			WriteErr(w, http.StatusInternalServerError, "load failed")
+			return
+		}
 		writeJSON(w, http.StatusCreated, training)
 	}
 }
@@ -483,7 +540,11 @@ func UpdateTraining(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		if _, err := tx.Exec(r.Context(), `DELETE FROM training_exercises WHERE training_id=$1 AND seq_order > $2`, id, len(input.Exercises)); err != nil {
+		seqOrders := make([]int, len(input.Exercises))
+		for idx, exercise := range input.Exercises {
+			seqOrders[idx] = exercise.SequenceOrder
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM training_exercises WHERE training_id=$1 AND NOT (seq_order = ANY($2::int[]))`, id, seqOrders); err != nil {
 			WriteErr(w, http.StatusInternalServerError, "delete exercises failed")
 			return
 		}
@@ -495,7 +556,11 @@ func UpdateTraining(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusInternalServerError, "commit failed")
 			return
 		}
-		training, _ := loadTraining(r.Context(), db, currentUserID, id)
+		training, err := loadTraining(r.Context(), db, currentUserID, id)
+		if err != nil {
+			WriteErr(w, http.StatusInternalServerError, "load failed")
+			return
+		}
 		writeJSON(w, http.StatusOK, training)
 	}
 }
@@ -510,7 +575,11 @@ func DeleteTraining(db *connection.DBClient) http.HandlerFunc {
 			return
 		}
 		res, err := db.Pool.Exec(r.Context(), `DELETE FROM trainings WHERE id=$1 AND user_id=$2`, id, currentUserID)
-		if err != nil || res.RowsAffected() == 0 {
+		if err != nil {
+			WriteErr(w, http.StatusInternalServerError, "delete failed")
+			return
+		}
+		if res.RowsAffected() == 0 {
 			WriteErr(w, http.StatusNotFound, "not found")
 			return
 		}

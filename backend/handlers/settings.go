@@ -26,7 +26,8 @@ func Settings(db *connection.DBClient) http.HandlerFunc {
 			var validFrom time.Time
 			var expiresAt *time.Time
 			if err := rows.Scan(&setting.Key, &setting.Value, &validFrom, &expiresAt); err != nil {
-				continue
+				WriteErr(w, http.StatusInternalServerError, "scan failed")
+				return
 			}
 			setting.ValidFrom = validFrom.UTC().Format(time.DateOnly)
 			if expiresAt != nil {
@@ -34,8 +35,17 @@ func Settings(db *connection.DBClient) http.HandlerFunc {
 			}
 			items = append(items, setting)
 		}
+		if err := rows.Err(); err != nil {
+			WriteErr(w, http.StatusInternalServerError, "read failed")
+			return
+		}
 		writeJSON(w, http.StatusOK, responses.SettingsResponse{Items: items})
 	}
+}
+
+type SettingInput struct {
+	Value     string  `json:"value"`
+	ValidFrom *string `json:"validFrom"`
 }
 
 // PUT /api/v1/settings/{key}
@@ -49,10 +59,7 @@ func SaveSetting(db *connection.DBClient) http.HandlerFunc {
 			WriteErr(w, http.StatusBadRequest, "key required")
 			return
 		}
-		var input struct {
-			Value     string  `json:"value"`
-			ValidFrom *string `json:"validFrom"`
-		}
+		var input SettingInput
 		if err := decode(r, &input); err != nil {
 			WriteErr(w, http.StatusBadRequest, "invalid body")
 			return

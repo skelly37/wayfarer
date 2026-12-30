@@ -10,17 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type googleCacheRow struct {
+type CacheRow struct {
 	RawContent    string    `db:"raw_content"`
 	ExpiresAt     time.Time `db:"expires_at"`
 	IsRefreshable bool      `db:"is_refreshable"`
-}
-
-func (client *GoogleClient) cacheUserID() int64 {
-	if client.UserID != 0 {
-		return client.UserID
-	}
-	return 1
 }
 
 func cacheTTL(isRefreshable bool) time.Duration {
@@ -46,12 +39,12 @@ func (client *GoogleClient) BuildCacheKey(method string, endpoint string, params
 }
 
 func (client *GoogleClient) ReadCache(key string) (string, bool) {
-	if client.DB == nil || client.SkipCache {
+	if client.DB == nil || client.UserID == 0 || client.SkipCache {
 		return "", false
 	}
 
 	ctx := context.Background()
-	userID := client.cacheUserID()
+	userID := client.UserID
 	rawRows, err := client.DB.Query(
 		ctx,
 		`SELECT raw_content, expires_at, is_refreshable FROM google_cache WHERE user_id = $1 AND url = $2 AND expires_at > now()`,
@@ -61,7 +54,7 @@ func (client *GoogleClient) ReadCache(key string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	rows, err := pgx.CollectRows(rawRows, pgx.RowToStructByName[googleCacheRow])
+	rows, err := pgx.CollectRows(rawRows, pgx.RowToStructByName[CacheRow])
 	if err != nil || len(rows) == 0 {
 		return "", false
 	}
@@ -81,12 +74,12 @@ func (client *GoogleClient) ReadCache(key string) (string, bool) {
 }
 
 func (client *GoogleClient) WriteCache(key string, rawContent string, isRefreshable bool) {
-	if client.DB == nil {
+	if client.DB == nil || client.UserID == 0 {
 		return
 	}
 
 	ctx := context.Background()
-	userID := client.cacheUserID()
+	userID := client.UserID
 	expiresAt := time.Now().UTC().Add(cacheTTL(isRefreshable))
 	_, _ = client.DB.Exec(
 		ctx,

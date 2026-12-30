@@ -75,9 +75,13 @@ func hashToken(token string) []byte {
 }
 
 func (service *Service) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+	maxAgeSeconds := int(maxAge.Seconds())
+	if maxAge < 0 {
+		maxAgeSeconds = -1
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: name, Value: value, Path: "/", HttpOnly: true, Secure: service.config.SecureCookie,
-		SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds()),
+		SameSite: http.SameSiteLaxMode, MaxAge: maxAgeSeconds,
 	})
 }
 
@@ -245,6 +249,11 @@ type User struct {
 	ID    int64  `json:"userId"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
+}
+
+type MeResponse struct {
+	Authenticated bool `json:"authenticated"`
+	User
 }
 
 func NewServiceFromEnv(dbClient *connection.DBClient) (*Service, error) {
@@ -434,10 +443,7 @@ func (service *Service) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(struct {
-		Authenticated bool `json:"authenticated"`
-		User
-	}{true, user})
+	_ = json.NewEncoder(w).Encode(MeResponse{Authenticated: true, User: user})
 }
 
 // POST /api/v1/auth/logout.
